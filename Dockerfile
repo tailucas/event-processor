@@ -1,4 +1,7 @@
-FROM tailucas/base-app:latest AS builder
+# The base image is pinned by CI through BASE_TAG (see .base-app-tag);
+# a local build defaults to :latest.
+ARG BASE_TAG=latest
+FROM ghcr.io/tailucas/base-app:${BASE_TAG} AS builder
 # Maven is installed on disk but its bin dir is not on PATH in the published image
 ENV PATH="${PATH}:/opt/app/.sdkman/candidates/maven/current/bin"
 # dependenty manifest first (rarely changes — cached unless pom.xml is touched)
@@ -11,7 +14,7 @@ RUN "${APP_DIR}/java_setup.sh"
 
 ###############################################################################
 
-FROM tailucas/base-app:latest
+FROM ghcr.io/tailucas/base-app:${BASE_TAG}
 # production image: uv installs main dependencies only (ignore default dependency groups)
 ENV UV_NO_DEFAULT_GROUPS=1
 # for system/site packages
