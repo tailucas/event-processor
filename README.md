@@ -41,7 +41,7 @@ This project is a comprehensive **event hub for home automation** designed with 
 
 ### Package Structure
 
-This application has grown to 2273 lines in `app/__main__.py`, demonstrating patterns for complex, multi-threaded Python applications. Significant functionality has been factored into the [pylib][pylib-url] shared library.
+This application has grown to 3,014 lines in `app/__main__.py`, demonstrating patterns for complex, multi-threaded Python applications. Significant functionality has been factored into the [pylib][pylib-url] shared library.
 
 **Main Application Components** (`app/__main__.py`):
 
@@ -159,8 +159,8 @@ Install these tools and ensure they're on your environment `$PATH`:
 * **`uv`**: Python package manager - https://docs.astral.sh/uv/getting-started/installation/
 
 For local development (optional):
-* **`java`** and **`javac`**: Java 25+ runtime/compiler (Amazon Corretto recommended)
-* **`python3`**: Python 3.12+ runtime
+* **`java`** and **`javac`**: Java 26+ runtime/compiler (Amazon Corretto recommended)
+* **`python3`**: Python 3.14+ runtime
 * **`poetry`**: Legacy dependency management (if not using uv)
 
 ### Installation
@@ -237,7 +237,7 @@ For local development (optional):
    make configure
    ```
 
-   This generates `docker-compose.yml` and `.env` from your 1Password secrets and `base.env` template.
+   This generates `.env` from your 1Password secrets and `base.env` template; `docker-compose.yml` is host-owned.
 
 4. **Build the Docker Image**
 
@@ -246,10 +246,10 @@ For local development (optional):
    ```
 
    Multi-stage Docker build:
-   - **Builder stage**: Compiles Java artifacts using Maven 3.9+, Java 25 (Amazon Corretto)
-   - **Runtime stage**: Extends `tailucas/base-app:latest` with:
+   - **Builder stage**: Compiles Java artifacts using Maven 3.9+, Java 26 (Amazon Corretto)
+   - **Runtime stage**: Extends `ghcr.io/tailucas/base-app:${BASE_TAG}` (pinned by `.base-app-tag`; local default `latest`) with:
      - Additional system packages (sqlite3, html-xml-utils, wget)
-     - Python 3.12+ with uv-managed dependencies
+     - Python 3.14+ with uv-managed dependencies
      - Compiled Java application (app.jar)
      - Flask web application
      - FastAPI/uvicorn endpoints
@@ -277,8 +277,7 @@ For local development (optional):
    - Discover MQTT sources via mDash
    - Start Telegram bot (asyncio)
    - Launch thread nanny (monitors thread health)
-   - Start Flask web server (port 8080 by default)
-   - Start FastAPI server (port 8085 by default)
+   - Start FastAPI/uvicorn on port 8080 (Flask admin UI mounted at `/admin`)
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -295,15 +294,14 @@ When `make run` or `make rund` is executed, the application initializes in this 
 7. **ZeroMQ Relay**: Initializes HeartbeatFilter for device status message relay
 8. **MQTT Discovery**: Queries mDash API to discover and register MQTT devices
 9. **Telegram Bot**: Starts async Telegram bot with command handlers
-10. **Flask Web Server**: Launches synchronous web server (port 8080) with user authentication
-11. **FastAPI Server**: Starts modern async API endpoints (port 8085) via uvicorn
-12. **Event Processing Loop**: Main `EventProcessor` thread begins processing messages
+10. **FastAPI/uvicorn Server**: Starts the async API on port 8080 with the Flask admin UI mounted at `/admin`
+11. **Event Processing Loop**: Main `EventProcessor` thread begins processing messages
 
 All components run concurrently with proper error handling and graceful shutdown on system signals.
 
 ## Web Interface
 
-The Flask web application (`localhost:8080`) provides:
+The Flask admin UI (mounted at `/admin` on the FastAPI server; `localhost:8080` in the container, host `8095`) provides:
 
 - **Dashboard**: Real-time display of registered devices, their status, and manual control buttons
 - **Device Management**: Configuration of device properties, input/output types, and capabilities
@@ -711,11 +709,11 @@ Primary build and deployment orchestration (run `make help` for all targets):
 Multi-stage build process:
 
 1. **Builder Stage**: Compiles Java application
-   - Uses `tailucas/base-app:latest` as builder base
+   - Uses `ghcr.io/tailucas/base-app:${BASE_TAG}` as builder base
    - Builds with Maven 3.9+
    - Produces `app-0.1.0.jar`
 
-2. **Runtime Stage**: Extends `tailucas/base-app:latest` with event-processor-specific components
+2. **Runtime Stage**: Extends `ghcr.io/tailucas/base-app:${BASE_TAG}` with event-processor-specific components
    - System packages: sqlite3, html-xml-utils, wget
    - Python application code and dependencies (uv-managed)
    - Compiled Java JAR from builder stage
@@ -742,9 +740,9 @@ Multi-stage build process:
 - `pytz>=2025.2` - Timezone support
 - `pydantic>=2.11.9` - Data validation
 - `sentry-sdk[flask]>=2.37.0` - Error tracking
-- `tailucas-pylib>=0.5.2` - Shared utilities
+- `tailucas-pylib>=0.9.0` - Shared utilities
 
-**Java** (Maven, Spring Boot 3.4.13 parent):
+**Java** (Maven, Spring Boot 4.1.0 parent):
 - Core: commons-lang3, ini4j, SLF4J
 - Messaging: RabbitMQ client, MQTT (Paho)
 - Data: Jackson (JSON/MessagePack)
@@ -757,8 +755,8 @@ Multi-stage build process:
 From docker-compose.yml:
 
 - `4041:4040` - ngrok API management interface
-- `8095:8080` - Flask web server
-- `8085:8085` - FastAPI/uvicorn endpoints  
+- `8095:8080` - Python FastAPI server (Flask admin UI mounted at `/admin`)
+- `8085:8085` - Java Spring Boot API (`GET /devices`, `POST /snapshot`, `POST /invalidate_config`)
 - `9400:9400` - Prometheus metrics endpoint
 
 ## Java Configuration
