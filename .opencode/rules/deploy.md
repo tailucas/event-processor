@@ -14,10 +14,10 @@ keywords:
 ---
 # Deployment — building and shipping `event-processor` with GitHub Actions
 
-**Status: repo changes applied 2026-11-27, NOT committed and NOT yet deployable.**
-The workflow files and the compose/dot-env fixes exist in the working tree only.
-The live stack on `acer` was deliberately left untouched (see §7 — there is an
-ordering dependency that must be closed before the first deploy).
+**Status: GitHub Actions CI and deploy workflows are committed and active on
+the `master` branch.** The repo compose deliberately does not use compose
+`secrets:`; runtime 1Password credentials come from the host `.env` (mode
+`0600`). Verify the live stack with §6 before changing it.
 
 Reference implementation: `tailucas/simple-app` (`.opencode/rules/github-actions.md`).
 Runner facts and pitfalls: home-lab `.opencode/rules/github-runner.md` and
@@ -41,7 +41,7 @@ Both apps run from one image, so "is it up?" has two answers — see §6.
 
 | Requirement | Detail |
 |---|---|
-| **1Password Connect** | Runtime dependency, resolved **at import**: `app/__main__.py` ends with `creds = Creds(); creds.validate_creds(); flask_app.secret_key = creds.get_creds("Frontend/Flask/secret_key")`. Live this arrives as `/run/secrets/op_connect_token` + `op_vault` from compose `secrets:`; `.env` has **no `OP_*`**. That is the one thing incompatible with an unattended runner. |
+| **1Password Connect** | Runtime dependency, resolved **at import**: `app/__main__.py` ends with `creds = Creds(); creds.validate_creds(); flask_app.secret_key = creds.get_creds("Frontend/Flask/secret_key")`. The repo compose deliberately does not declare `secrets:`; the host `.env` (mode `0600`) supplies `OP_CONNECT_HOST=http://host.docker.internal:8082`, `OP_CONNECT_TOKEN` and `OP_VAULT`. |
 | **Brokers** | MQTT (`RABBITMQ_SERVER_ADDRESS`, `MQTT_SERVER_ADDRESS`) and RabbitMQ must be reachable; the app retries but logs errors continuously if they are not. |
 | **Ngrok** | `NGROK_ENABLED` + `NGROK_CLIENT_API_PORT`; a placeholder port (4040) is published even when disabled. |
 | **File descriptors** | `ulimits.nofile` 65536 in compose; without it the app hits EMFILE under load. |
@@ -85,7 +85,7 @@ Rules that follow from that:
 | Ports | 4041→4040 (ngrok), 8095→8080 (**FastAPI**), 8085→8085 (**Java**), 9400→9400 (metrics) |
 | Image ref | `tailucas/event-processor:latest` (`lab_image_event_processor`) |
 | Catalog | `ansible/vars/container_catalog.yml` → `event-processor` |
-| Secrets live | `/run/secrets/op_connect_token` (642 B), `/run/secrets/op_vault` — no `OP_*` in `.env` |
+| Secrets live | Host `.env` (mode `0600`) carries `OP_CONNECT_HOST=http://host.docker.internal:8082`, `OP_CONNECT_TOKEN` and `OP_VAULT`; compose `secrets:` is not used |
 | Repo | `tailucas/event-processor`, branch **`master`** |
 
 ## 5. What is specific to this project
@@ -147,29 +147,22 @@ deliberately, name one camera (`?device_key=…` from `GET /devices`) and expect
 with that device in `requested`, plus a `Ring event`/`image` line within a few
 seconds — or a `skipped` reason explaining why not.
 
-## 7. Before the first deploy — ordering matters
+## 7. If a host still has the pre-migration secrets layout
 
-The repo compose no longer declares `secrets:`, but **the host was deliberately
-not touched**, so today:
+The repo contract is: `docker-compose.yml` has no `secrets:` block, and the host
+`.env` carries `OP_CONNECT_HOST=http://host.docker.internal:8082`,
+`OP_CONNECT_TOKEN` and `OP_VAULT` (mode `0600`). If a host still has the old
+layout, migrate it in this order before deploying:
 
-* `/home/tai/event-processor/docker-compose.yml` still has `secrets:` and still
-  works with the operator's shell;
-* `/home/tai/event-processor/.env` still has **no `OP_*`**.
-
-Therefore, in this order, before deploying:
-
-1. Add to the host `.env` (**not** to `base.env`, which is committed):
-   `OP_CONNECT_HOST=http://host.docker.internal:8082`, `OP_CONNECT_TOKEN`,
-   `OP_VAULT` — the values are already inside the running container at
-   `/run/secrets/op_connect_token` and `/run/secrets/op_vault`, so
-   `docker exec <cid> cat /run/secrets/op_connect_token` copies them without
-   ever printing them. `chmod 600 .env`.
-2. Remove the `secrets:` block from the **host** compose (mirror the repo).
+1. Add the three `OP_*` values to the host `.env` (**not** `base.env`, which is
+   committed). Use the values already inside the running container at
+   `/run/secrets/op_connect_token` and `/run/secrets/op_vault` without printing
+   them, then `chmod 600 .env`.
+2. Remove the `secrets:` block from the host compose so it mirrors the repo.
 3. Prove it with the shell env unset:
-   `env -u OP_CONNECT_TOKEN -u OP_VAULT docker compose up -d --force-recreate`
+   `env -u OP_CONNECT_TOKEN -u OP_VAULT docker compose up -d --force-recreate`,
    then confirm `/api/running` is `true`.
-4. Only then grant the repo to the `acer-deploy` runner group and let
-   `deploy.yml` run.
+4. Only then allow `deploy.yml` to run.
 
 Skipping step 1 and updating the host compose anyway gives the worst outcome: the
 app starts and then dies on `AssertionError: No credential client available`,

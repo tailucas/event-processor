@@ -25,8 +25,8 @@ conventions a fork must preserve when it adapts the secret store.
    defaults. It runs straight from the `uv` tool cache -- no image build, no
    container and no application checkout -- writes atomically at 0600, refuses
    duplicate keys, and re-parses its own output before replacing the file.
-2. **Container env**: `docker-compose.yml` reads `env_file: .env` and mounts
-   the 1Password service-account/connect tokens as Docker secrets.
+2. **Container env**: `docker-compose.yml` reads `env_file: .env`, which carries
+   the `OP_*` Connect values; compose `secrets:` is deliberately not used.
 3. **Config interpolation**: `base_entrypoint.sh` runs
    `uv run --frozen --no-sync config_interpol < config/app.conf > app.conf`,
    substituting `%(VAR)s` placeholders with environment values.

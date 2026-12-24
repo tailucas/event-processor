@@ -7,26 +7,27 @@ globs:
   - "config/cron/**"
 ---
 
-# base-app Container & Process Management
+# event-processor Container & Process Management
 
-base-app is a **Docker base image**: a single Ubuntu container running
-**supervisord** as the process manager, with a layered entrypoint/setup
-convention designed so a fork can override behaviour without editing the
-template's core scripts. This file documents the container lifecycle and the
-**override seam** that makes the template reusable.
+event-processor is a **Docker image derived from `ghcr.io/tailucas/base-app`**:
+a single Ubuntu container running **supervisord** as the process manager, with a
+layered entrypoint/setup convention designed so a derived app can override
+behaviour without editing the template's core scripts. This file documents the
+container lifecycle and the **override seam**.
 
 ## 1. Multi-stage build
 
 The `Dockerfile` has two stages:
 
-- **`builder`** — installs SDKMAN + Java + Maven, compiles the Java app, and
-  produces the fat JAR (`target/app-0.1.0-jar-with-dependencies.jar`).
-- **runtime** — installs all four language toolchains, runs the setup scripts,
-  and copies only the JAR out of the builder stage.
+- **`builder`** — installs SDKMAN + Java + Maven, compiles the Spring Boot Java
+  app, and produces `target/app-0.1.0.jar`.
+- **runtime** — starts from `ghcr.io/tailucas/base-app:${BASE_TAG}`, installs the
+  locale/system packages this app needs, runs `app_setup.sh` and
+  `python_setup.sh`, and copies the jar from the builder stage to `/opt/app/app.jar`.
 
-Keep the runtime image free of build toolchains: anything that only produces
-an artifact belongs in `builder`. The runtime stage copies the compiled JAR
-with `COPY --from=builder`, never recompiles.
+Keep the runtime image free of build toolchains: anything that only produces an
+artifact belongs in `builder`. The runtime stage copies the compiled JAR with
+`COPY --from=builder`, never recompiles.
 
 ## 2. Entrypoint layering (the override seam)
 
@@ -64,10 +65,11 @@ changes can be merged without conflict.
 | Flag | Program | Command |
 |---|---|---|
 | `NO_PYTHON_APP` (unset) | `app` | `uv run --frozen --no-sync app` |
-| `RUN_RUST_APP=true` | `rapp` | `cargo run --release` |
 | `RUN_JAVA_APP=true` | `japp` | `java -jar app.jar` |
-| `RUN_GO_APP=true` | `gapp` | `go run ./internal/main.go` |
 | `NO_CRON` (unset) | `cron` | `/usr/sbin/cron -f -L 4` |
+
+The base image also carries demo Rust/Go runtimes, but event-processor does not
+ship Rust or Go sources and does not enable them.
 
 Each program block sets `priority`, `directory=/opt/app/`, `user=app`,
 `autorestart=unexpected`, `stopwaitsecs=30`, and routes stdout/stderr to
@@ -82,9 +84,9 @@ template stays runnable with zero external dependencies.
 
 - The app runs as a **no-password user `app` with UID/GID `999`** (created in
   the Dockerfile with `useradd -r -u 999 -g 999 app`).
-- The Dockerfile switches to `USER app` **before** running `rust_setup.sh` and
-  `python_setup.sh`, because `uv` does not infer the target user from the
-  environment — toolchain installs that write to `$HOME` must run as `app`.
+- The Dockerfile switches to `USER app` **before** running `python_setup.sh`,
+  because `uv` does not infer the target user from the environment — toolchain
+  installs that write to `$HOME` must run as `app`.
 - The host-side `data/` directory is owned by `USER_ID:GROUP_ID` (default
   `999:999`) so the in-container `app` user can write to it; override with
   `make datadir USER_ID=... GROUP_ID=...`.
@@ -102,9 +104,9 @@ RUN bash -c "source $SDKMAN_DIR/bin/sdkman-init.sh && sdk install java 26-amzn"
 ENV JAVA_HOME="$SDKMAN_DIR/candidates/java/current"
 ```
 
-Python is managed by `uv`; Rust via `rustup`; Go via a versioned tarball
-(`go_setup.sh` pins `GO_VERSION`). Keep these installers in their dedicated
-`*_setup.sh` scripts rather than inlining them in the Dockerfile.
+Python is managed by `uv`; Java and Maven via SDKMAN (Java `26-amzn` in the
+base image). Keep installers in their dedicated `*_setup.sh` scripts rather than
+inlining them in the Dockerfile.
 
 ## 6. Cron orchestration
 

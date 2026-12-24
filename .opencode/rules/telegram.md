@@ -10,7 +10,7 @@ globs:
 
 The Telegram bot is one worker inside the Python web application, not a separate
 process. It follows the same conventions as the sibling projects
-(`inverter-monitor`, `net-tool`), adapted to this app's single-module layout. All
+(`inverter-monitor`, `net-tool`), adapted to this app's single-process layout with pure helper modules. All
 new bot code must comply.
 
 > **Logging:** structured only — static message plus `extra` fields. Never
