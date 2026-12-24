@@ -1,17 +1,27 @@
 ---
 globs:
-  - "app/**"
-  - "tests/**"
-  - "pyproject.toml"
-  - "Makefile"
+  - 'app/__main__.py'
+  - 'app/ring_report.py'
+  - 'app/snapshot_command.py'
+  - 'app/snapshot_window.py'
+  - 'app/telegram_filter.py'
+  - 'app/telemetry_filter.py'
+  - 'tests/test_ring_report.py'
+  - 'tests/test_snapshot_command.py'
+  - 'tests/test_snapshot_window.py'
+  - 'tests/test_telegram_filter.py'
+  - 'config/app.conf'
+keywords:
+  - telegram
+  - /ring
+  - /snapshot
 ---
-
 # Telegram Bot Standard (event-processor)
 
 The Telegram bot is one worker inside the Python web application, not a separate
-process. It follows the same conventions as the sibling projects
-(`inverter-monitor`, `net-tool`), adapted to this app's single-process layout with pure helper modules. All
-new bot code must comply.
+process. Follow the global `telegram-bot` rule for generic `python-telegram-bot`
+handler, conversation and parse-mode conventions; this file records what is
+specific to event-processor.
 
 > **Logging:** structured only — static message plus `extra` fields. Never
 > interpolate values into the message. See `.opencode/rules/logging.md`.
@@ -122,43 +132,24 @@ never block the event loop on either call. A global error handler
 
 ## 3. Message formatting and parse modes
 
-A wrong parse mode either renders markup literally (users see `*` and backticks) or
-raises `BadRequest: can't parse entities`. These rules are mandatory.
+Follow the global `telegram-bot` rule for the generic parse-mode decision table,
+HTML-for-keyboards rule, the ban on `MARKDOWN_V2` and `escape_markdown`, and the
+4096-character limit. This project's defaults and specifics:
 
-### 3a. Decision table
-
-| Situation | Call | Parse mode |
-|---|---|---|
-| Default formatted reply | `reply_text(text=..., disable_web_page_preview=True, parse_mode=ParseMode.MARKDOWN)` | `MARKDOWN` |
-| Message carrying an `InlineKeyboardMarkup` | `reply_html(text=..., reply_markup=...)` | `HTML` (implicit) |
-| Photo / captions | `reply_photo(photo=..., caption=...)` | none — captions stay plain |
-| Bot-initiated push (no user update) | `context.bot.send_message(chat_id=..., text=..., parse_mode=ParseMode.HTML)` | `HTML` |
-| Error or acknowledgement with no markup | `reply_text("Settings updated.")` | none |
-| Echo of user-supplied text | `reply_text(update.message.text)` | none — **never parse user input** |
-
-### 3b. Rules
-
-1. **Default to legacy `parse_mode=ParseMode.MARKDOWN`** (never `MARKDOWN_V2`, never
-   `escape_markdown`) and always pass `disable_web_page_preview=True` when the text
-   can contain a URL. V2 reserves `.`, `!`, `-`, `(`, `)`, `_`, `*`, `[`, `]`, `~`,
-   `` ` ``, `>`, `#`, `+`, `=`, `|`, `{`, `}`, which guarantees failures on real
-   device names.
-2. **Sanitise data, never the whole message.** Use `app.ring_report.markdown_safe()`
-   on external strings (device labels, model names, states) so `*`, `_`, `` ` ``,
-   `[`, `]` cannot break markup, and compose the intentional markup around it.
-3. **One style per message.** Never mix `<b>` into a Markdown message or `*bold*`
-   into an HTML message.
-4. **Any keyboard ⇒ `reply_html`** (and
-   `edit_message_text(..., parse_mode=ParseMode.HTML, reply_markup=...)` for edits).
-5. **Structure**: labels in `*...*`, dynamic values in backticks, fields joined with
-   `" · "`, blocks joined with `"\n"`, and build multi-line messages as a list of
-   lines (`"\n".join(lines)`) rather than string concatenation.
-6. **Respect the 4096-character limit**: compose, then `split_message(...)` and send
-   the parts in order.
-7. **Emoji only via `emoji.emojize(':name:')`** — never raw Unicode in source.
-   Icons in use: `:bell:` Ring, `:camera:` camera, `:musical_note:` chime,
-   `:warning:` offline/error, `:low_battery:` battery at or below 20%,
-   `:battery:` battery, `:check_mark:` success.
+- **Default formatted reply:** legacy `ParseMode.MARKDOWN` with
+  `disable_web_page_preview=True`; **any keyboard** uses `reply_html`.
+- **Bot-initiated pushes and any HTML-message path:** `ParseMode.HTML`.
+- **Photos/captions:** plain caption via `reply_photo`; the image filter decides
+  whether the photo is attached at all (see §5).
+- **Sanitise external data** with `app.ring_report.markdown_safe()` (for Markdown)
+  rather than deleting characters. Never compose HTML with unescaped data.
+- **Structure**: labels in `*...*`, dynamic values in backticks, fields joined
+  with `" · "`, lines joined with `"\n"`, and long messages split with
+  `split_message(...)`.
+- **Emoji only via `emoji.emojize(':name:')`** — never raw Unicode in source.
+  Icons in use: `:bell:` Ring, `:camera:` camera, `:musical_note:` chime,
+  `:warning:` offline/error, `:low_battery:` battery at or below 20%,
+  `:battery:` battery, `:check_mark:` success.
 
 ### 3c. Reference output (`/ring`)
 
