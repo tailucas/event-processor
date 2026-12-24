@@ -1,5 +1,5 @@
 ---
-paths:
+globs:
   - "src/**"
   - "app/**"
   - "pom.xml"

@@ -12,7 +12,7 @@ the command". Consuming the exception on the first image would drop the second.
 
 Pure and clock-injectable, so the policy is unit tested without booting the
 application (see ``tests/test_snapshot_window.py``); the rules are documented in
-``.clinerules/telegram.md``.
+``.opencode/rules/telegram.md``.
 """
 
 from collections.abc import Callable

@@ -1,3 +1,17 @@
+---
+globs:
+  - 'Makefile'
+  - 'Dockerfile'
+  - 'docker-compose.yml'
+  - '.github/workflows/**'
+  - 'config/**'
+  - 'app_entrypoint.sh'
+keywords:
+  - deploy
+  - rollback
+  - acer
+  - image_tag
+---
 # Deployment — building and shipping `event-processor` with GitHub Actions
 
 **Status: repo changes applied 2026-11-27, NOT committed and NOT yet deployable.**
@@ -5,8 +19,8 @@ The workflow files and the compose/dot-env fixes exist in the working tree only.
 The live stack on `acer` was deliberately left untouched (see §7 — there is an
 ordering dependency that must be closed before the first deploy).
 
-Reference implementation: `tailucas/simple-app` (`.clinerules/github-actions.md`).
-Runner facts and pitfalls: home-lab `.clinerules/github-runner.md` and
+Reference implementation: `tailucas/simple-app` (`.opencode/rules/github-actions.md`).
+Runner facts and pitfalls: home-lab `.opencode/rules/github-runner.md` and
 `docs/ci-deploy.md`. This file covers only what is different for **this** app.
 
 ## 1. What this application is
@@ -165,9 +179,9 @@ because the Python app resolves the Flask secret at import.
 
 | Document | Why |
 |---|---|
-| `tailucas/simple-app` → `.clinerules/github-actions.md` | reference implementation and the environment/1Password rules |
-| `tailucas/net-tool` → `.clinerules/deploy.md` | the catalogue-deployed precedent, including the GHCR→host-name retag |
+| `tailucas/simple-app` → `.opencode/rules/github-actions.md` | reference implementation and the environment/1Password rules |
+| `tailucas/net-tool` → `.opencode/rules/deploy.md` | the catalogue-deployed precedent, including the GHCR→host-name retag |
 | home-lab → `docs/ci-deploy.md` | adoption checklist, ownership boundary, acceptance list |
-| home-lab → `.clinerules/github-runner.md` | runner names, groups, labels, and the silent-failure pitfalls |
-| home-lab → `.clinerules/observability.md` | this app's `/metrics` on 9400 is scraped by Alloy on `acer` |
+| home-lab → `.opencode/rules/github-runner.md` | runner names, groups, labels, and the silent-failure pitfalls |
+| home-lab → `.opencode/rules/observability.md` | this app's `/metrics` on 9400 is scraped by Alloy on `acer` |
 

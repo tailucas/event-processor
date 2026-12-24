@@ -607,7 +607,7 @@ replies with every Ring device, its health and its current entity states:
 Unhealthy flags only appear when they are not `ok` (`tamper`, `comm`, `link`), a
 mailbox icon marks a device below 20% battery, and an offline device is shown with a
 warning icon. Message composition lives in `app/ring_report.py` so it is unit tested
-without booting the app; the rules are in `.clinerules/telegram.md`.
+without booting the app; the rules are in `.opencode/rules/telegram.md`.
 
 ### Telegram `/snapshot`
 

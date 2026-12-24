@@ -1,3 +1,10 @@
+---
+globs:
+  - 'app/**'
+  - 'tests/**'
+  - 'config/**'
+  - 'Makefile'
+---
 # base-app Observability Rules (OpenTelemetry)
 
 base-app demonstrates the reference OTEL pattern: logs, metrics, and

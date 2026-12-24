@@ -2,7 +2,7 @@
 
 Pure functions only, so the policy is unit tested without booting the application
 (see ``tests/test_telegram_filter.py``); the rules are documented in
-``.clinerules/telegram.md``.
+``.opencode/rules/telegram.md``.
 """
 
 #: Event detail the processor sets on a message whose payload *is* a picture (a

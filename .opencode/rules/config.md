@@ -1,5 +1,5 @@
 ---
-paths:
+globs:
   - "config/**"
   - "base.env"
   - "Makefile"

@@ -3,7 +3,7 @@
 Pure functions only: the payload comes from the Java event processor's
 ``GET /devices`` endpoint and is turned into legacy-Markdown chat text here, so the
 formatting can be unit tested without booting the application (see
-``tests/test_ring_report.py``). Parse-mode rules live in ``.clinerules/telegram.md``.
+``tests/test_ring_report.py``). Parse-mode rules live in ``.opencode/rules/telegram.md``.
 """
 
 from datetime import UTC, datetime

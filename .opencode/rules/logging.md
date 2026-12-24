@@ -1,5 +1,5 @@
 ---
-paths:
+globs:
   - "src/**"
   - "app/**"
   - "src/main/resources/log4j2.xml"

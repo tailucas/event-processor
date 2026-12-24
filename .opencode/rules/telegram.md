@@ -1,5 +1,5 @@
 ---
-paths:
+globs:
   - "app/**"
   - "tests/**"
   - "pyproject.toml"
@@ -14,7 +14,7 @@ process. It follows the same conventions as the sibling projects
 new bot code must comply.
 
 > **Logging:** structured only — static message plus `extra` fields. Never
-> interpolate values into the message. See `.clinerules/logging.md`.
+> interpolate values into the message. See `.opencode/rules/logging.md`.
 
 ---
 

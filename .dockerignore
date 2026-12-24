@@ -2,7 +2,7 @@
 # never be uploaded to a CI runner; target/ is the Maven output and is rebuilt.
 .git
 .github
-.clinerules
+.opencode
 .devcontainer
 .venv
 data

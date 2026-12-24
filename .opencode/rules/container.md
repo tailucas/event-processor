@@ -1,5 +1,5 @@
 ---
-paths:
+globs:
   - "Dockerfile"
   - "docker-compose.yml"
   - "*.sh"
