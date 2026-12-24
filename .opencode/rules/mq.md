@@ -1,92 +1,32 @@
 ---
 globs:
-  - "app/**"
-  - "src/**"
-  - "internal/**"
-  - "rapp/**"
-  - "rlib/**"
-  - "pyproject.toml"
-  - "pom.xml"
+  - 'app/**'
+  - 'src/**'
+  - 'pyproject.toml'
+  - 'pom.xml'
+  - 'config/**'
 ---
+# event-processor Messaging Patterns (ZeroMQ, RabbitMQ, MQTT)
 
-# base-app Messaging Patterns (ZeroMQ, RabbitMQ, MQTT)
+Generic `tailucas_pylib` messaging usage lives in
+`agent-toolkit/rules/15-tailucas-pylib-messaging.md`. This file records the
+event hub's own wiring:
 
-base-app uses three messaging technologies for three different jobs. They are
-**not interchangeable** and are documented in separate sections below. The
-guiding rule is to match the transport to the boundary it crosses:
+- **ZeroMQ** is in-process on the Python side and inside the Java process
+  (`inproc://`); the Java outbound queue serialises every MQTT publish.
+- **RabbitMQ** carries events between the Java core and the Python web app
+  using the topic exchange; broker-at-the-edge applies as described in the
+  global rule.
+- **MQTT** is the device-facing transport, and in this project it is real: the
+  Java event processor owns the paho `MqttClient` and the Ring bridge publishes
+  device state and images. The Python web app never speaks MQTT.
 
-- **ZeroMQ** moves data *inside* a process, between threads, with no broker.
-- **RabbitMQ** moves data *between* processes/services, through a broker.
-- **MQTT** moves data *to/from constrained devices*, through a lightweight
-  broker, over lossy or low-bandwidth links.
+## 1. ZeroMQ specifics (Python and Java)
 
-The Python implementations live in `app/__main__.py` and the shared
-`tailucas_pylib` dependency (`zmq.py`, `app.py`, `rabbit.py`). The `mq` extra
-in `pyproject.toml` pulls `pika` (RabbitMQ) and `pyzmq` (ZeroMQ).
-
-In **this** project MQTT is not hypothetical: the Java event processor is the
-MQTT edge (§3), RabbitMQ carries events between the Java core and the Python web
-app, and ZeroMQ is in-process on both sides. The Python patterns below are the
-reference; §1 also documents the Java in-process queue that serialises outbound
-MQTT publishes.
-
----
-
-## 1. ZeroMQ — in-process pipeline, relay, and RPC
-
-ZeroMQ is the default inter-thread transport in base-app. It is a **brokerless
-socket library**, not a message broker: there is no server, no queue
-persistence, and no delivery guarantee beyond what the socket pattern itself
-provides. In this project it is used over the `inproc://` transport, which
-means messages never leave the process — they are handed between threads
-through memory, giving "lockless" communication with no shared mutable state.
-
-### The pipeline pattern (PUSH/PULL)
-
-The canonical example in `app/__main__.py` is a three-stage pipeline:
-
-```
-DataReader (PUSH) ──► DataRelay (PULL→PUSH) ──► EventProcessor (PULL)
-```
-
-- A **producer** (`DataReader`) binds/connects a `PUSH` socket and sends
-  messages downstream.
-- A **consumer** (`EventProcessor`) binds a `PULL` socket and blocks in
-  `recv_pyobj()`.
-- PUSH/PULL is **one-way and load-balancing**: with multiple PULL peers,
-  ZeroMQ round-robins messages among them. It is fire-and-forget — there is no
-  acknowledgement, so a stage that must not lose work should not rely on PUSH
-  alone.
-
-The socket lifecycle is centralized in `exception_handler` (a context
-manager): it decides **bind vs. connect** by socket type (`PULL`/`PUB`/`REP`
-bind; `PUSH`/`REQ` connect), creates the socket, and guarantees teardown on
-exit or error. `zmq_term()` shuts the shared context down at process exit.
-
-### The relay pattern (`ZmqRelay`)
-
-A relay is a stage that **receives on one socket and forwards on another**,
-optionally transforming the message in between. `tailucas_pylib.app.ZmqRelay`
-encodes this as a base class: a source socket (PULL) plus a sink socket
-(PUSH), with a `process_message(sink_socket)` hook that subclasses override.
-`DataRelay` in `app/__main__.py` is the concrete example — it receives a
-message, re-injects a refreshed trace context, and forwards it.
-
-This is the "processing relay" pattern: a relay is a **transform stage**, not
-a router. It is the natural place to enrich, filter, or re-encode a message
-as it moves through a pipeline. Generalize it by subclassing `ZmqRelay` and
-implementing only `process_message`; the base class owns the socket plumbing
-and the run loop.
-
-### The RPC pattern (REQ/REP)
-
-ZeroMQ also provides request/reply via `REQ`/`REP` sockets, exposed in
-`tailucas_pylib.app.ZmqWorker`. A worker binds a `REP` socket, receives a
-request object, computes a response, and sends it back; a client uses a `REQ`
-socket. This is a **synchronous, one-request-one-reply** contract — the
-client blocks until the reply arrives, and the worker must reply before it
-can receive again. Use it for in-process command/query style interactions
-where a return value is required, not for fire-and-forget data flow.
+Python uses `ZmqRelay`, `ZmqWorker` and `exception_handler` from
+`tailucas_pylib` per the global rule. The Python pipeline carries
+`PipelineMessage` with a `trace_context: dict[str, str]` field; producers inject,
+relays re-inject a refreshed context, and consumers extract it.
 
 ### The Java outbound queue (`inproc://mqtt-send`)
 
@@ -166,6 +106,13 @@ rather than letting broker concepts leak into the core. Payloads are encoded
 with MessagePack (`umsgpack`) for compact, cross-language-safe transport.
 
 ---
+
+## 2. RabbitMQ
+
+Use `tailucas_pylib.rabbit` (`MQConnection`, `ZMQListener`,
+`TracingZMQListener`, `RabbitMQRelay`, `TracingRabbitMQRelay`) for the broker
+boundary; see the global rule for the class contracts. Project-specific exchange
+and topic names come from `config/app.conf` and the deployment environment.
 
 ## 3. MQTT — lightweight pub/sub for constrained devices
 
