@@ -2447,7 +2447,7 @@ class TBot(AppThread, Closable):
                         )
                         if message is None and input_device is not None:
                             message = TBot.build_device_message(timestamp=timestamp, input_device=input_device)
-                        message.timestamp = make_unix_timestamp(timestamp=timestamp)
+                        message.timestamp = make_unix_timestamp(timestamp=timestamp, as_tz=timezone("UTC"))
                         # the send can be deferred by min_send_interval until
                         # long after this event was consumed; keep its carrier
                         # on the message so the trace is not restarted then
