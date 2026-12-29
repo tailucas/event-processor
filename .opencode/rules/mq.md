@@ -75,8 +75,9 @@ base-app it is implemented in `tailucas_pylib.rabbit.py` using `pika`.
 
 ### The topic-exchange pattern
 
-The core abstraction is `MQConnection`, which wraps a `pika.BlockingConnection`
-and a **topic exchange**. Producers publish to the exchange with a
+The core abstraction is `MQConnection`, which wraps a `pika.Connection`
+(pika >= 1.5; `BlockingConnection` is deprecated and removed in 2.0) and a
+**topic exchange**. Producers publish to the exchange with a
 **routing key** (a dot-separated topic string); consumers declare an
 exclusive queue, bind it to the exchange with a **topic filter** (e.g. `#` for
 everything, or `device.*` for a subset), and consume. The broker does the
