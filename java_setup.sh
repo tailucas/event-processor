@@ -2,9 +2,9 @@
 set -eu
 
 # reduce log noise for workflow builds
-if [ -n "${GITHUB_ENV:-}" ]; then
-    mvn -q package
+if [ -n "${GITHUB_ACTIONS:-}" ]; then
+    mvn --no-transfer-progress -q package
 else
-    mvn package
-    mvn dependency:tree
+    mvn --no-transfer-progress package
+    mvn --no-transfer-progress dependency:tree
 fi

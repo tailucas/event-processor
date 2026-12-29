@@ -7,9 +7,11 @@ ENV PATH="${PATH}:/opt/app/.sdkman/candidates/maven/current/bin"
 # dependenty manifest first (rarely changes — cached unless pom.xml is touched)
 COPY java_setup.sh pom.xml rules.xml spotbugs-exclude.xml ./
 # pre-download all Maven dependencies (layer cached unless pom.xml changes)
-RUN mvn dependency:go-offline
+RUN mvn --no-transfer-progress dependency:go-offline
 # source code (changes most frequently — only invalidates compile, not download)
 COPY src ./src/
+# Docker does not inherit the runner's GITHUB_ACTIONS env; CI passes this build arg.
+ARG GITHUB_ACTIONS
 RUN "${APP_DIR}/java_setup.sh"
 
 ###############################################################################

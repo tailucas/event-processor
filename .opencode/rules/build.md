@@ -84,8 +84,10 @@ work that is already up to date.
 The Dockerfile runs `java_setup.sh` for the Maven build and `python_setup.sh`
 (inherited from the `ghcr.io/tailucas/base-app` base image) for the Python
 environment. Keep toolchain installs in these scripts rather than inlining them
-in the Dockerfile; `java_setup.sh` quietens Maven output under `GITHUB_ACTIONS`
-for CI builds.
+in the Dockerfile; `java_setup.sh` uses `--no-transfer-progress` always and
+adds `-q` under `GITHUB_ACTIONS` for CI builds. Docker does not inherit the
+runner environment, so the builder stage declares `ARG GITHUB_ACTIONS` and
+`ci.yml` passes `GITHUB_ACTIONS=true` as a build arg.
 
 ## Base image pinning
 
