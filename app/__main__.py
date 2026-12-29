@@ -635,7 +635,7 @@ async def api_running(request: Request):
 
 
 @api_app.get("/healthz")
-async def healthz(response: Response):
+async def healthz(request: Request, response: Response):
     snapshot = request.app.state.health_state.snapshot()
     response.status_code = 200 if snapshot["ready"] and snapshot["healthy"] else 503
     return snapshot
@@ -647,7 +647,7 @@ async def livez():
 
 
 @api_app.get("/readyz")
-async def readyz(response: Response):
+async def readyz(request: Request, response: Response):
     snapshot = request.app.state.health_state.snapshot()
     response.status_code = 200 if snapshot["ready"] else 503
     return snapshot
