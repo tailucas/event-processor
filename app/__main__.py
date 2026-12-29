@@ -16,7 +16,7 @@ from threading import Thread
 import time
 
 import emoji
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.wsgi import WSGIMiddleware
 from fastapi.responses import RedirectResponse
 from flask import Flask, flash, redirect, render_template, request, url_for
@@ -87,6 +87,7 @@ from tailucas_pylib.datetime import (
 from tailucas_pylib.device import Device
 from tailucas_pylib.flags import is_flag_enabled
 from tailucas_pylib.handler import exception_handler
+from tailucas_pylib.health import HealthState
 from tailucas_pylib.process import SignalHandler
 from tailucas_pylib.rabbit import TracingZMQListener
 from tailucas_pylib.threads import bye, die, thread_nanny
@@ -177,6 +178,7 @@ def set_sqlite_pragma_sync(dbapi_connection, connection_record):
 # lives in app.telemetry_filter (pure, unit tested).
 api_app = FastAPI(telemetry={"exclude": excluded_route})
 api_app.state.startup_complete = False
+api_app.state.health_state = HealthState(started_at=time.monotonic())
 api_app.mount("/admin", WSGIMiddleware(flask_app))
 # One record at startup, not one per excluded request: the absent trace is
 # intentional, and this is where an operator finds out why.
@@ -630,6 +632,25 @@ async def api_ping():
 @api_app.get("/api/running")
 async def api_running(request: Request):
     return request.app.state.startup_complete
+
+
+@api_app.get("/healthz")
+async def healthz(response: Response):
+    snapshot = request.app.state.health_state.snapshot()
+    response.status_code = 200 if snapshot["ready"] and snapshot["healthy"] else 503
+    return snapshot
+
+
+@api_app.get("/livez")
+async def livez():
+    return {"status": "ok"}
+
+
+@api_app.get("/readyz")
+async def readyz(response: Response):
+    snapshot = request.app.state.health_state.snapshot()
+    response.status_code = 200 if snapshot["ready"] else 503
+    return snapshot
 
 
 class DeviceInfo(BaseModel):
@@ -2984,6 +3005,7 @@ async def main():
             # get supporting services going
             nanny.start()
             api_app.state.startup_complete = True
+            api_app.state.health_state.mark_ready()
             log.info("Startup complete.")
             # block on threading event
             threads.interruptable_sleep.wait()
@@ -2996,6 +3018,8 @@ async def main():
                 telegram_bot.shutdown()
             log.debug("Shutting down component", extra={"component": "Rabbit MQ listener bridge"})
             mq_listener_sms.stop()
+            api_app.state.health_state.mark_not_ready()
+            api_app.state.health_state.mark_unhealthy("shutting down")
             zmq_term()
             # Force-flush OTEL trace provider on shutdown
             try:
