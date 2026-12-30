@@ -123,6 +123,25 @@ Everything in the generic checklist applies; these are the deltas.
    can follow). Treat it as an operational action, never as a probe. `GET /devices`
    is the read-only check that the Java half and the bridge are talking.
 
+## 5b. Fork isolation (verified 2026-12-30)
+
+Repo is **public**, so forks can open PRs. The following settings keep forked
+projects from touching CI or the self-hosted runner:
+
+* CI `build` job is skipped for any `pull_request` whose head repo differs from
+  `tailucas/event-processor` (`.github/workflows/ci.yml`).
+* Deploy `deploy` job additionally requires
+  `workflow_run.head_branch == 'master'` and
+  `workflow_run.head_repository.full_name == github.repository`
+  (`.github/workflows/deploy.yml`).
+* Environment `production` allows deployments only from protected branches
+  (master), via `deployment_branch_policy`.
+* Repo default workflow permissions are `read`; token cannot approve PR reviews.
+* Fork PR approval policy is `all_external_contributors` (every external PR
+  needs manual approval before workflows run).
+* `acer-deploy` runner group remains restricted to selected repos; do not widen
+  it to public repos or untrusted workflows.
+
 ## 6. Verifying a deploy
 
 This app is the easy case: it has a real readiness endpoint, and its own log
