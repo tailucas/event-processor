@@ -111,6 +111,12 @@ Everything in the generic checklist applies; these are the deltas.
    build (its tests are mock-based; `OnePasswordTest` mocks the Connect client).
 7. **Build output is large** (`target/`, the fat jar) — `.dockerignore` excludes
    `target/`, which otherwise doubles the context and invalidates cache.
+9. **Deploy refreshes `.env` from 1Password.** The deploy job now regenerates
+   the host `.env` from the `ENV.event-processor` 1Password item before
+   recreating the stack (see the `Refresh .env from 1Password` step). It still
+   never edits `docker-compose.yml`, and the image build stays in CI. Host
+   `base.env` must stay in sync with the repo or the refresh drops locale keys.
+
 8. **`POST /snapshot` is the one verb that makes hardware act.** It publishes the
    Ring bridge's on-demand snapshot trigger (`mq.md` §3), so every camera it names
    wakes up, and the resulting image flows through the normal output links (an SMS
