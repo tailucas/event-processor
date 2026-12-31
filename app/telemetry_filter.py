@@ -29,9 +29,17 @@ DEVICE_CONFIG_ROUTES = frozenset({
 #: trace. Matching is exact on method and path, never the ``/api`` prefix, so
 #: siblings such as ``/api/device_info_extra`` or ``GET /api/device_info`` keep
 #: their spans.
+#:
+#: ``GET /healthz`` is the container/liveness probe: it fires on every health
+#: check (often every few seconds) and carries no diagnostic value, so it is
+#: dropped from application traces to keep probe noise out of the trace store.
+HEALTH_ROUTES = frozenset({
+    ("GET", "/healthz"),
+})
+
 EXCLUDED_ROUTES = frozenset({
     ("POST", "/api/device_info"),
-}) | DEVICE_CONFIG_ROUTES
+}) | DEVICE_CONFIG_ROUTES | HEALTH_ROUTES
 
 
 def excluded_route(scope: MutableMapping[str, Any]) -> bool:

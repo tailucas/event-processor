@@ -45,6 +45,15 @@ def test_health_and_state_routes_remain_traced():
     assert not excluded_route({"type": "http", "method": "GET", "path": "/api/running"})
 
 
+def test_healthz_is_excluded():
+    assert excluded_route({"type": "http", "method": "GET", "path": "/healthz"})
+    # a trailing slash is the same route
+    assert excluded_route({"type": "http", "method": "GET", "path": "/healthz/"})
+    # other methods and lookalikes stay traced
+    assert not excluded_route({"type": "http", "method": "POST", "path": "/healthz"})
+    assert not excluded_route({"type": "http", "method": "GET", "path": "/healthz/extra"})
+
+
 def test_the_exclusion_is_method_specific():
     assert not excluded_route({"type": "http", "method": "GET", "path": "/api/device_info"})
 
@@ -62,4 +71,5 @@ def test_the_excluded_route_list_is_exact():
         ("GET", "/api/meter_config"),
         ("GET", "/api/output_config"),
         ("GET", "/api/output_link"),
+        ("GET", "/healthz"),
     }

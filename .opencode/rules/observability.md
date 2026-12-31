@@ -77,8 +77,9 @@ and `src/main/java/tailucas/app/` (Java) are the canonical examples.
   without importing `app/__main__.py`. The exclusion is all-or-nothing for that
   scope: no spans, no request metrics/logs, and no inbound `traceparent`
   extraction, so reserve it for routes whose trace carries no diagnostic value
-  (`POST /api/device_info`, the device heartbeat, and the `GET /api/*_config` /
-  `/api/output_link` / `/api/input_configs` device-config pulls). Operator
+  (`POST /api/device_info`, the device heartbeat; the `GET /api/*_config` /
+  `/api/output_link` / `/api/input_configs` device-config pulls; and
+  `GET /healthz`, the liveness probe). Operator
   actions are the opposite case and stay traced: `POST /snapshot` is rare, has a
   `telegram.snapshot` parent span, and its outcome (`snapshot.requested_count`,
   `snapshot.skipped_count`) is worth following — do not add it to the exclusions
