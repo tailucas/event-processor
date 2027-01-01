@@ -216,6 +216,7 @@ func main() {
 			log.Printf("open_fds=%d", len(entries))
 		}
 	}()
+	startHTTPHealthServer()
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
