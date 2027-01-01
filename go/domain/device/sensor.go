@@ -32,9 +32,19 @@ func (s *Sensor) UpdateFrom(common *Device) {
 	if s.Location == "" {
 		s.Location = common.InputLocation
 	}
-	s.DeviceKey = strings.ToUpper(s.Location) + " " + s.InputLabel // simplified
+	s.DeviceKey = capitalizeFully(s.Location + " " + s.InputLabel)
 	s.Timestamp = common.Timestamp
 	s.Uptime = common.Uptime
 	s.Type = common.Type
 	s.MessageType = common.MessageType
+}
+
+func capitalizeFully(s string) string {
+	parts := strings.Fields(s)
+	for i, p := range parts {
+		if len(p) > 0 {
+			parts[i] = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
+		}
+	}
+	return strings.Join(parts, " ")
 }
