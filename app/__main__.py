@@ -1833,6 +1833,27 @@ class EventProcessor(AppThread):
         device_configs = []
         device_configs.extend(InputConfig.query.all())
         device_configs.extend(OutputConfig.query.all())
+        # A device with auto-scheduling enabled but no transition times cannot
+        # do anything useful; disable it instead of leaving a misleading
+        # "enabled without scheduled times" warning in the logs.
+        for device_config in device_configs:
+            if device_config.auto_schedule:
+                try:
+                    auto_schedule_enable = normalize_schedule_time(device_config.auto_schedule_enable)
+                    auto_schedule_disable = normalize_schedule_time(device_config.auto_schedule_disable)
+                except ValueError:
+                    auto_schedule_enable = None
+                    auto_schedule_disable = None
+                if auto_schedule_enable is None and auto_schedule_disable is None:
+                    log.info(
+                        "Disabling auto-schedule without scheduled times",
+                        extra={"device_label": str(device_config)},
+                    )
+                    device_config.auto_schedule = False
+                    device_config.auto_schedule_enable = None
+                    device_config.auto_schedule_disable = None
+                    db.session.add(device_config)
+        db.session.commit()
         # load auto-scheduler
         with exception_handler(connect_url=URL_WORKER_AUTO_SCHEDULER, and_raise=False) as zmq_socket:
             for device_config in device_configs:

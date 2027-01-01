@@ -15,9 +15,15 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.httpclient.keepalive.time
 # Refresh local SQLite
 /opt/app/backup_db.sh time
 
-# Select the backend implementation. USE_GO_APP defaults to false so the existing
-# Java application continues to run unless the operator opts into the Go port.
-if [ "${USE_GO_APP:-false}" == "true" ]; then
+# Select the backend implementation. Accept the common quoted spellings from
+# env files as well as the bare value; USE_GO_APP defaults to false so the
+# existing Java application continues to run unless explicitly enabled.
+USE_GO_APP_VALUE="${USE_GO_APP:-false}"
+USE_GO_APP_VALUE="${USE_GO_APP_VALUE//\"/}"
+USE_GO_APP_VALUE="${USE_GO_APP_VALUE//\'/}"
+USE_GO_APP_VALUE="$(printf '%s' "$USE_GO_APP_VALUE" | tr '[:upper:]' '[:lower:]')"
+
+if [ "$USE_GO_APP_VALUE" == "true" ]; then
   export RUN_JAVA_APP=false
   export RUN_GO_BINARY=true
 else
@@ -36,7 +42,7 @@ awk '
 ' /opt/app/supervisord.conf > /opt/app/supervisord.conf.new
 mv /opt/app/supervisord.conf.new /opt/app/supervisord.conf
 
-if [ "${USE_GO_APP:-false}" == "true" ]; then
+if [ "$USE_GO_APP_VALUE" == "true" ]; then
   cat << EOF >> /opt/app/supervisord.conf
 [program:gobin]
 command=/opt/app/event-processor
