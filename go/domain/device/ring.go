@@ -252,7 +252,11 @@ func (r *Ring) ReportEvent() {
 		"ring_state":          tagValue(r.State),
 		"ring_message_type":   tagValue(r.MessageType),
 	}
-	slog.Info("Ring event", "ring_topic", tagValue(r.MqttTopic), "ring_event", eventTags)
+	if r.IsOperationalEvent() {
+		slog.Info("Ring event", "ring_topic", tagValue(r.MqttTopic))
+	} else {
+		slog.Debug("Ring event", "ring_topic", tagValue(r.MqttTopic))
+	}
 	if m := metrics.Default; m != nil {
 		m.PostMetric("ring_event", nil, eventTags)
 	}
@@ -370,4 +374,19 @@ func tagValue(v string) string {
 		return v[:64]
 	}
 	return v
+}
+
+func (r *Ring) IsOperationalEvent() bool {
+	if r.UpdateType == "status" {
+		return !strings.EqualFold(r.State, "online")
+	}
+	if r.UpdateType == "image" {
+		return true
+	}
+	if r.UpdateType == "state" && r.UpdateSubject != "" {
+		if _, ok := ringTriggers[r.UpdateSubject]; ok {
+			return true
+		}
+	}
+	return false
 }
