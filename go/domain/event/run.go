@@ -8,6 +8,7 @@ import (
 
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
@@ -218,7 +219,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				}
 				routingKey := output.TriggerTopic
 				if routingKey == "" {
-					routingKey = "event.trigger.output"
+					routingKey = "event.trigger." + toLower(namePattern.ReplaceAllString(strings.ReplaceAll(strings.ToLower(output.DeviceType), " ", "_"), "_"))
 				}
 				routingKey = toLower(routingKey)
 				err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
