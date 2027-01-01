@@ -239,11 +239,11 @@ func contains(s, sub string) bool {
 	return false
 }
 
-func carriesEvent(d *dev.Device) bool {
-	if d.GetType() == dev.TypeCamera {
-		return len(d.Image) > 0
+func carriesEvent(d dev.Generic) bool {
+	if devv, ok := d.(*dev.Device); ok && devv.GetType() == dev.TypeCamera {
+		return len(devv.Image) > 0
 	}
-	return true
+	return d.CarriesEvent()
 }
 
 func toLower(s string) string {
