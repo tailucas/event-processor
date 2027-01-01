@@ -173,7 +173,7 @@ func (r *Ring) GetDeviceLabel() string {
 	return ""
 }
 func (r *Ring) GetDeviceType() string {
-	if r.UpdateSubject == "" || r.UpdateSubject == "" {
+	if r.UpdateSubject == "" {
 		return "ring"
 	}
 	return r.UpdateSubject
@@ -196,7 +196,7 @@ func (r *Ring) IsHeartbeat() bool {
 	case "status":
 		return true
 	case "state":
-		if r.UpdateSubject == "" || r.UpdateSubject == "" {
+		if r.UpdateSubject == "" {
 			return false
 		}
 		if r.UpdateSubject == "info" {
@@ -214,7 +214,7 @@ func (r *Ring) WouldTriggerOutput(cfg *config.InputConfig) bool {
 		r.TriggerStateDescription = r.UpdateSubject + " available"
 		return true
 	case "state":
-		if r.UpdateSubject == "" || r.UpdateSubject == "" {
+		if r.UpdateSubject == "" {
 			return false
 		}
 		if r.UpdateSubject == "info" {
@@ -277,7 +277,7 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 	if r.UpdateType == "status" {
 		snap.Availability = r.State
 	}
-	if r.UpdateSubject != "" && r.UpdateSubject != "" && r.State != "" && r.State != "binary_payload" {
+	if r.UpdateSubject != "" && r.State != "" && r.State != "binary_payload" {
 		snap.States[r.UpdateSubject] = r.State
 	}
 	if r.BatteryLevel != nil {
