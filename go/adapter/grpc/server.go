@@ -9,8 +9,8 @@ import (
 
 	"google.golang.org/grpc"
 
-	"github.com/tailucas/event-processor/adapter/mqtt"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
+	"github.com/tailucas/event-processor/adapter/mqtt"
 	dev "github.com/tailucas/event-processor/domain/device"
 	event "github.com/tailucas/event-processor/domain/event"
 	gen "github.com/tailucas/event-processor/internal/grpc/gen"
