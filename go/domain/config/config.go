@@ -4,65 +4,65 @@ import "fmt"
 
 // InputConfig mirrors Java InputConfig.
 type InputConfig struct {
-	ID                   int64  `json:"id"`
-	DeviceKey            string `json:"device_key"`
-	DeviceType           string `json:"device_type"`
-	DeviceLabel          string `json:"device_label"`
-	Customized           bool   `json:"customized"`
-	AutoSchedule         bool   `json:"auto_schedule"`
-	AutoScheduleEnable   string `json:"auto_schedule_enable"`
-	AutoScheduleDisable  string `json:"auto_schedule_disable"`
-	DeviceEnabled        *bool  `json:"device_enabled"`
-	TriggerLatchDuration *int   `json:"trigger_latch_duration"`
-	MultiTriggerRate     *int   `json:"multi_trigger_rate"`
-	MultiTriggerInterval *int   `json:"multi_trigger_interval"`
-	ActivationEscalation *int   `json:"activation_escalation"`
-	GroupName            string `json:"group_name"`
-	InfoNotify           bool   `json:"info_notify"`
+	ID                   int64  `json:"id" msgpack:"id"`
+	DeviceKey            string `json:"device_key" msgpack:"device_key"`
+	DeviceType           string `json:"device_type" msgpack:"device_type"`
+	DeviceLabel          string `json:"device_label" msgpack:"device_label"`
+	Customized           bool   `json:"customized" msgpack:"customized"`
+	AutoSchedule         bool   `json:"auto_schedule" msgpack:"auto_schedule"`
+	AutoScheduleEnable   string `json:"auto_schedule_enable" msgpack:"auto_schedule_enable"`
+	AutoScheduleDisable  string `json:"auto_schedule_disable" msgpack:"auto_schedule_disable"`
+	DeviceEnabled        *bool  `json:"device_enabled" msgpack:"device_enabled"`
+	TriggerLatchDuration *int   `json:"trigger_latch_duration" msgpack:"trigger_latch_duration"`
+	MultiTriggerRate     *int   `json:"multi_trigger_rate" msgpack:"multi_trigger_rate"`
+	MultiTriggerInterval *int   `json:"multi_trigger_interval" msgpack:"multi_trigger_interval"`
+	ActivationEscalation *int   `json:"activation_escalation" msgpack:"activation_escalation"`
+	GroupName            string `json:"group_name" msgpack:"group_name"`
+	InfoNotify           bool   `json:"info_notify" msgpack:"info_notify"`
 }
 
 // OutputConfig mirrors Java OutputConfig.
 type OutputConfig struct {
-	ID                  int64  `json:"id"`
-	DeviceKey           string `json:"device_key"`
-	DeviceType          string `json:"device_type"`
-	DeviceLabel         string `json:"device_label"`
-	DeviceParams        string `json:"device_params"`
-	TriggerTopic        string `json:"trigger_topic"`
-	TriggerInterval     *int   `json:"trigger_interval"`
-	DeviceEnabled       *bool  `json:"device_enabled"`
-	AutoSchedule        bool   `json:"auto_schedule"`
-	AutoScheduleEnable  string `json:"auto_schedule_enable"`
-	AutoScheduleDisable string `json:"auto_schedule_disable"`
+	ID                  int64  `json:"id" msgpack:"id"`
+	DeviceKey           string `json:"device_key" msgpack:"device_key"`
+	DeviceType          string `json:"device_type" msgpack:"device_type"`
+	DeviceLabel         string `json:"device_label" msgpack:"device_label"`
+	DeviceParams        string `json:"device_params" msgpack:"device_params"`
+	TriggerTopic        string `json:"trigger_topic" msgpack:"trigger_topic"`
+	TriggerInterval     *int   `json:"trigger_interval" msgpack:"trigger_interval"`
+	DeviceEnabled       *bool  `json:"device_enabled" msgpack:"device_enabled"`
+	AutoSchedule        bool   `json:"auto_schedule" msgpack:"auto_schedule"`
+	AutoScheduleEnable  string `json:"auto_schedule_enable" msgpack:"auto_schedule_enable"`
+	AutoScheduleDisable string `json:"auto_schedule_disable" msgpack:"auto_schedule_disable"`
 }
 
 // MeterConfig mirrors Java MeterConfig.
 type MeterConfig struct {
-	ID                        int64  `json:"id"`
-	InputDeviceID             int64  `json:"input_device_id"`
-	MeterValue                int    `json:"meter_value"`
-	RegisterValue             int    `json:"register_value"`
-	MeterReading              string `json:"meter_reading"`
-	MeterIoTTopic             string `json:"meter_iot_topic"`
-	MeterLowLimit             *int   `json:"meter_low_limit"`
-	MeterHighLimit            *int   `json:"meter_high_limit"`
-	MeterResetValue           *int   `json:"meter_reset_value"`
-	MeterResetAdditive        bool   `json:"meter_reset_additive"`
-	MeterReadingUnit          string `json:"meter_reading_unit"`
-	MeterReadingUnitFactor    *int   `json:"meter_reading_unit_factor"`
-	MeterReadingUnitPrecision *int   `json:"meter_reading_unit_precision"`
+	ID                        int64  `json:"id" msgpack:"id"`
+	InputDeviceID             int64  `json:"input_device_id" msgpack:"input_device_id"`
+	MeterValue                int    `json:"meter_value" msgpack:"meter_value"`
+	RegisterValue             int    `json:"register_value" msgpack:"register_value"`
+	MeterReading              string `json:"meter_reading" msgpack:"meter_reading"`
+	MeterIoTTopic             string `json:"meter_iot_topic" msgpack:"meter_iot_topic"`
+	MeterLowLimit             *int   `json:"meter_low_limit" msgpack:"meter_low_limit"`
+	MeterHighLimit            *int   `json:"meter_high_limit" msgpack:"meter_high_limit"`
+	MeterResetValue           *int   `json:"meter_reset_value" msgpack:"meter_reset_value"`
+	MeterResetAdditive        bool   `json:"meter_reset_additive" msgpack:"meter_reset_additive"`
+	MeterReadingUnit          string `json:"meter_reading_unit" msgpack:"meter_reading_unit"`
+	MeterReadingUnitFactor    *int   `json:"meter_reading_unit_factor" msgpack:"meter_reading_unit_factor"`
+	MeterReadingUnitPrecision *int   `json:"meter_reading_unit_precision" msgpack:"meter_reading_unit_precision"`
 }
 
 // HAConfig is minimal placeholder for Home Assistant discovery.
 type HAConfig struct {
-	Device *HAConfigDevice `json:"device"`
+	Device *HAConfigDevice `json:"device" msgpack:"device"`
 }
 
 type HAConfigDevice struct {
-	IDs  []string `json:"ids"`
-	Name string   `json:"name"`
-	Mf   string   `json:"mf"`
-	Mdl  string   `json:"mdl"`
+	IDs  []string `json:"ids" msgpack:"ids"`
+	Name string   `json:"name" msgpack:"name"`
+	Mf   string   `json:"mf" msgpack:"mf"`
+	Mdl  string   `json:"mdl" msgpack:"mdl"`
 }
 
 // UpdateMeterConfig normalizes and returns normalized register value.

@@ -28,11 +28,18 @@ func Configure(exch, exp string) {
 	expiration = exp
 }
 
+// TriggerPublisher is the subset of an AMQP channel used to publish a requested trigger.
+type TriggerPublisher interface {
+	ExchangeDeclare(name, kind string, durable, autoDelete, internal, noWait bool, args amqp.Table) error
+	Publish(exchange, key string, mandatory, immediate bool, msg amqp.Publishing) error
+	Close() error
+}
+
 const SnapshotCommandSource = "telegram.snapshot"
 
 // PublishRequestedTrigger publishes a trigger for one output (camera) on behalf of a request.
-func PublishRequestedTrigger(conn *amqp.Connection, outputConfig *cfg.OutputConfig, requestedBy string) bool {
-	if conn == nil || outputConfig == nil || exchangeName == "" {
+func PublishRequestedTrigger(pub TriggerPublisher, outputConfig *cfg.OutputConfig, requestedBy string) bool {
+	if pub == nil || outputConfig == nil || exchangeName == "" {
 		return false
 	}
 	outputDeviceKey := outputConfig.DeviceKey
@@ -73,16 +80,11 @@ func PublishRequestedTrigger(conn *amqp.Connection, outputConfig *cfg.OutputConf
 	if err != nil {
 		return false
 	}
-	ch, err := conn.Channel()
-	if err != nil {
-		return false
-	}
-	defer ch.Close()
-	if err := ch.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil); err != nil {
+	if err := pub.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil); err != nil {
 		// ignore if exists
 	}
-	err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
-		ContentType: "application/json",
+	err = pub.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
+		ContentType: "application/x-msgpack",
 		Body:        wire,
 		Expiration:  expiration,
 	})

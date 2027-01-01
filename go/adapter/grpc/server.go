@@ -104,7 +104,13 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "disabled"})
 			continue
 		}
-		ok := event.PublishRequestedTrigger(s.RabbitConn, outCfg, "grpc")
+		ch, err := s.RabbitConn.Channel()
+		if err != nil {
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "publish_failed"})
+			continue
+		}
+		defer ch.Close()
+		ok := event.PublishRequestedTrigger(ch, outCfg, "grpc")
 		if !ok {
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "publish_failed"})
 			continue
