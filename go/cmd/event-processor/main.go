@@ -151,7 +151,7 @@ func main() {
 	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
 	rd := dev.NewRingDiscovery()
 	if mqttClient != nil {
-		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd))
+		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd, devices))
 		if isFeatureEnabled("send-home-assistant-discovery") {
 			_ = mqttClient.Publish("homeassistant/status", []byte("online"))
 		}

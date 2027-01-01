@@ -109,7 +109,7 @@ func (s mapSetter) Keys() []string {
 type Event struct {
 	Conn         *amqp.Connection
 	Source       string
-	Device       *device.Device
+	Device       device.Generic
 	DeviceUpdate string
 	InitTime     int64
 	Traceparent  string

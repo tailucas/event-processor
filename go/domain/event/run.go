@@ -134,7 +134,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	triggerLatchHistory.Triggered(deviceKey)
 	if !deviceConfig.IsDeviceEnabled() {
-		slog.Warn("Device is disabled but would otherwise trigger outputs", "device_description", deviceDesc, "trigger_state", e.Device.TriggerStateDescription)
+		slog.Warn("Device is disabled but would otherwise trigger outputs", "device_description", deviceDesc, "trigger_state", e.Device.GetTriggerStateDescription())
 		return
 	}
 	triggeredDuration := triggerLatchHistory.GetTriggeredDuration(deviceKey)

@@ -55,7 +55,7 @@ type MeterConfig struct {
 
 // HAConfig is minimal placeholder for Home Assistant discovery.
 type HAConfig struct {
-	Device HAConfigDevice `json:"device"`
+	Device *HAConfigDevice `json:"device"`
 }
 
 type HAConfigDevice struct {

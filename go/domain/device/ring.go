@@ -1,0 +1,321 @@
+package device
+
+import (
+	"fmt"
+	"log/slog"
+	"strings"
+	"time"
+
+	config "github.com/tailucas/event-processor/domain/config"
+	configadapter "github.com/tailucas/event-processor/adapter/config"
+	"github.com/tailucas/event-processor/adapter/metrics"
+)
+
+var RingDeviceConfig *configadapter.DeviceConfig
+var RingDeviceState *DeviceState
+
+type Ring struct {
+	// inconsistent casing preserved from Java
+	ArmedBy     string `json:"ArmedBy" msgpack:"ArmedBy"`
+	ArmedTime   string `json:"ArmedTime" msgpack:"ArmedTime"`
+	DisarmedBy  string `json:"DisarmedBy" msgpack:"DisarmedBy"`
+	DisarmedTime string `json:"DisarmedTime" msgpack:"DisarmedTime"`
+
+	AcStatus          string  `json:"acStatus" msgpack:"acStatus"`
+	AlarmState        string  `json:"alarmState" msgpack:"alarmState"`
+	AlarmClearedBy    string  `json:"alarmClearedBy" msgpack:"alarmClearedBy"`
+	AlarmClearedTime  string  `json:"alarmClearedTime" msgpack:"alarmClearedTime"`
+	AuxBatteryLevel   string  `json:"auxBatteryLevel" msgpack:"auxBatteryLevel"`
+	AuxBatteryStatus  string  `json:"auxBatteryStatus" msgpack:"auxBatteryStatus"`
+	BatteryLevel      *int    `json:"batteryLevel" msgpack:"batteryLevel"`
+	BatteryStatus     string  `json:"batteryStatus" msgpack:"batteryStatus"`
+	BatteryLife       *int    `json:"batteryLife" msgpack:"batteryLife"`
+	BatteryLife2      *int    `json:"batteryLife2" msgpack:"batteryLife2"`
+	Brightness        float64 `json:"brightness" msgpack:"brightness"`
+	Chirps            string  `json:"chirps" msgpack:"chirps"`
+	CommStatus        string  `json:"commStatus" msgpack:"commStatus"`
+	EntrySecondsLeft  string  `json:"entrySecondsLeft" msgpack:"entrySecondsLeft"`
+	ExitSecondsLeft   string  `json:"exitSecondsLeft" msgpack:"exitSecondsLeft"`
+	FirmwareStatus    string  `json:"firmwareStatus" msgpack:"firmwareStatus"`
+	LastArmedBy       string  `json:"lastArmedBy" msgpack:"lastArmedBy"`
+	LastArmedTime     string  `json:"lastArmedTime" msgpack:"lastArmedTime"`
+	LastDisarmedBy    string  `json:"lastDisarmedBy" msgpack:"lastDisarmedBy"`
+	LastDisarmedTime  string  `json:"lastDisarmedTime" msgpack:"lastDisarmedTime"`
+	LastCommTime      string  `json:"lastCommTime" msgpack:"lastCommTime"`
+	LastUpdate        string  `json:"lastUpdate" msgpack:"lastUpdate"`
+	LinkQuality       string  `json:"linkQuality" msgpack:"linkQuality"`
+	MaxVolume         float64 `json:"maxVolume" msgpack:"maxVolume"`
+	PowerSave         string  `json:"powerSave" msgpack:"powerSave"`
+	SerialNumber      string  `json:"serialNumber" msgpack:"serialNumber"`
+	TamperStatus      string  `json:"tamperStatus" msgpack:"tamperStatus"`
+	TargetState       string  `json:"targetState" msgpack:"targetState"`
+	Volume            float64 `json:"volume" msgpack:"volume"`
+	WirelessSignal    *int    `json:"wirelessSignal" msgpack:"wirelessSignal"`
+	WirelessNetwork   string  `json:"wirelessNetwork" msgpack:"wirelessNetwork"`
+	Image             []byte  `json:"image" msgpack:"image"`
+	MessageType       string  `json:"message_type" msgpack:"message_type"`
+
+	// derived from topic
+	ComponentId   string `json:"-"`
+	ComponentName string `json:"-"`
+	DeviceId      string `json:"-"`
+	MqttTopic     string `json:"-"`
+	State         string `json:"-"`
+	UpdateType    string `json:"-"`
+	UpdateSubject string `json:"-"`
+	HAConfig      *config.HAConfig `json:"-"`
+	TriggerStateDescription string `json:"-"`
+}
+
+var ringTriggers = map[string]bool{
+	"alarm":   true,
+	"contact": true,
+	"ding":    true,
+	"motion":  true,
+	"fire":    true,
+	"police":  true,
+	"siren":   true,
+}
+
+var ringNonTriggerStates = map[string]bool{
+	"OFF":        true,
+	"ARMING":     true,
+	"DISARMED":   true,
+	"ARMED_HOME": true,
+	"ARMED_AWAY": true,
+	"PENDING":    true,
+}
+
+func (r *Ring) SetMqttTopic(topic string) error {
+	return r.SetMqttTopicWithPayload(topic, "")
+}
+
+func (r *Ring) SetMqttTopicWithPayload(topic string, payload string) error {
+	parts := strings.Split(topic, "/")
+	if len(parts) < 5 {
+		return fmt.Errorf("%s is an invalid MQTT topic", topic)
+	}
+	if parts[0] != "ring" {
+		return fmt.Errorf("%s must start with ring/", topic)
+	}
+	r.ComponentId = parts[1]
+	r.ComponentName = parts[2]
+	r.DeviceId = parts[3]
+	r.MqttTopic = topic
+	if len(parts) == 5 {
+		if parts[4] != "status" {
+			return fmt.Errorf("%s unexpected topic key %s", topic, parts[4])
+		}
+		r.UpdateSubject = ""
+		r.UpdateType = parts[4]
+	} else if len(parts) == 6 {
+		r.UpdateSubject = parts[4]
+		r.UpdateType = parts[5]
+	} else {
+		return fmt.Errorf("%s topic has unexpected elements", topic)
+	}
+	r.State = summarizePayload(payload)
+	return nil
+}
+
+func (r *Ring) SetBinaryPayload(payload []byte) {
+	if payload == nil {
+		r.Image = nil
+		return
+	}
+	cp := append([]byte(nil), payload...)
+	r.Image = cp
+	r.State = "binary_payload"
+}
+
+func summarizePayload(payload string) string {
+	if payload == "" {
+		return ""
+	}
+	if len(payload) <= 64 {
+		return payload
+	}
+	return "binary_payload"
+}
+
+func (r *Ring) GetDiscoveredConfig() *config.HAConfig {
+	if r.HAConfig != nil && r.HAConfig.Device != nil {
+		return r.HAConfig
+	}
+	if RingDeviceConfig == nil || r.DeviceId == "" {
+		return nil
+	}
+	hc := RingDeviceConfig.GetHaConfig(r.DeviceId)
+	if hc == nil || hc.Device == nil {
+		return nil
+	}
+	// match ids
+	matched := false
+	for _, id := range hc.Device.IDs {
+		if id == r.DeviceId {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		return nil
+	}
+	r.HAConfig = hc
+	return hc
+}
+
+func (r *Ring) GetDeviceKey() string { return r.DeviceId }
+func (r *Ring) GetDeviceLabel() string {
+	hc := r.GetDiscoveredConfig()
+	if hc != nil && hc.Device != nil {
+		return hc.Device.Name
+	}
+	return ""
+}
+func (r *Ring) GetDeviceType() string {
+	if r.UpdateSubject == "" || r.UpdateSubject == "" {
+		return "ring"
+	}
+	return r.UpdateSubject
+}
+func (r *Ring) GetMessageType() string { return r.MessageType }
+func (r *Ring) GetGroupName() string  { return "Ring" }
+func (r *Ring) GetLocation() string   { return "" }
+func (r *Ring) GetTriggerStateDescription() string {
+	if r.TriggerStateDescription == "" {
+		return "unspecified"
+	}
+	return r.TriggerStateDescription
+}
+func (r *Ring) GetType() Type { return TypeBase }
+func (r *Ring) IsActive() bool { return false }
+func (r *Ring) IsHeartbeat() bool {
+	switch r.UpdateType {
+	case "attributes":
+		return true
+	case "status":
+		return true
+	case "state":
+		if r.UpdateSubject == "" || r.UpdateSubject == "" {
+			return false
+		}
+		if r.UpdateSubject == "info" {
+			return true
+		}
+		return false
+	default:
+		return false
+	}
+}
+func (r *Ring) CarriesEvent() bool { return r.UpdateType == "image" }
+func (r *Ring) WouldTriggerOutput(cfg *config.InputConfig) bool {
+	switch r.UpdateType {
+	case "image":
+		r.TriggerStateDescription = r.UpdateSubject + " available"
+		return true
+	case "state":
+		if r.UpdateSubject == "" || r.UpdateSubject == "" {
+			return false
+		}
+		if r.UpdateSubject == "info" {
+			return false
+		}
+		if _, ok := ringTriggers[r.UpdateSubject]; !ok {
+			return false
+		}
+		if r.State == "" {
+			return false
+		}
+		if ringNonTriggerStates[strings.ToUpper(r.State)] {
+			return false
+		}
+		r.TriggerStateDescription = r.UpdateSubject + " is " + r.State
+		return true
+	default:
+		return false
+	}
+}
+
+func (r *Ring) ReportEvent() {
+	eventTags := map[string]string{
+		"ring_component_id":    tagValue(r.ComponentId),
+		"ring_component_name":  tagValue(r.ComponentName),
+		"ring_device_id":       tagValue(r.DeviceId),
+		"ring_update_type":     tagValue(r.UpdateType),
+		"ring_update_subject":  tagValue(r.UpdateSubject),
+		"ring_state":           tagValue(r.State),
+		"ring_message_type":    tagValue(r.MessageType),
+	}
+	slog.Info("Ring event", "ring_topic", tagValue(r.MqttTopic), "ring_event", eventTags)
+	if m := metrics.Default; m != nil {
+		m.PostMetric("ring_event", nil, eventTags)
+	}
+	if RingDeviceState != nil {
+		RingDeviceState.RecordRing(r)
+	}
+}
+
+func (ds *DeviceState) RecordRing(r *Ring) {
+	hc := r.GetDiscoveredConfig()
+	discoveredLabel := ""
+	discoveredModel := ""
+	if hc != nil && hc.Device != nil {
+		discoveredLabel = hc.Device.Name
+		discoveredModel = strings.TrimSpace(hc.Device.Mf + " " + hc.Device.Mdl)
+	}
+	snap := DeviceSnapshot{
+		DeviceKey:        r.DeviceId,
+		Component:        r.ComponentName,
+		LocationID:       r.ComponentId,
+		Label:            discoveredLabel,
+		Model:            discoveredModel,
+		Availability:     "",
+		DeviceReportedAt: r.LastUpdate,
+		LastSeen:         time.Now().UTC().Format(time.RFC3339),
+		States:           map[string]string{},
+	}
+	if r.UpdateType == "status" {
+		snap.Availability = r.State
+	}
+	if r.UpdateSubject != "" && r.UpdateSubject != "" && r.State != "" && r.State != "binary_payload" {
+		snap.States[r.UpdateSubject] = r.State
+	}
+	if r.BatteryLevel != nil {
+		snap.BatteryLevel = r.BatteryLevel
+	}
+	if r.BatteryLife != nil {
+		snap.BatteryLife = r.BatteryLife
+	}
+	if r.BatteryStatus != "" {
+		snap.BatteryStatus = r.BatteryStatus
+	}
+	if r.WirelessSignal != nil {
+		snap.WirelessSignal = r.WirelessSignal
+	}
+	if r.WirelessNetwork != "" {
+		snap.WirelessNetwork = r.WirelessNetwork
+	}
+	if r.TamperStatus != "" {
+		snap.TamperStatus = r.TamperStatus
+	}
+	if r.CommStatus != "" {
+		snap.CommStatus = r.CommStatus
+	}
+	if r.LinkQuality != "" {
+		snap.LinkQuality = r.LinkQuality
+	}
+	if r.FirmwareStatus != "" {
+		snap.FirmwareStatus = r.FirmwareStatus
+	}
+	ds.MergeSnapshot(snap)
+}
+
+func tagValue(v string) string {
+	if v == "" {
+		return "unknown"
+	}
+	if len(v) > 64 {
+		return v[:64]
+	}
+	return v
+}
