@@ -249,6 +249,7 @@ func main() {
 		credsProvider.Close()
 	}
 	_ = shutdown(context.Background())
+	sentry.Flush(2 * time.Second)
 	os.Exit(0)
 }
 
