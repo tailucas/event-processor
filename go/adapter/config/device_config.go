@@ -147,3 +147,14 @@ func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig,
 	}
 	return out, nil
 }
+
+func (d *DeviceConfig) FetchMeterConfig(deviceKey string) (*cfg.MeterConfig, error) {
+	var out []cfg.MeterConfig
+	if err := d.get("/api/meter_config", deviceKey, &out); err != nil {
+		return nil, err
+	}
+	if len(out) != 1 {
+		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
+	}
+	return &out[0], nil
+}

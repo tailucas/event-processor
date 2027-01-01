@@ -1,6 +1,7 @@
 package main
 
 import (
+	"strings"
 	cfg "github.com/tailucas/event-processor/domain/config"
 	"encoding/json"
 	"log/slog"
@@ -74,6 +75,64 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			_ = m
 			return
 		}
+		if len(topic) >= 6 && (topic[:6] == "sensor" || topic[:5] == "meter") {
+			// parse JSON
+			var root map[string]json.RawMessage
+			if err := json.Unmarshal(payload, &root); err != nil {
+				slog.Warn("JSON issue", "topic", topic, "err", err)
+				return
+			}
+			traceparent := ""
+			baggage := ""
+			if v, ok := root["traceparent"]; ok {
+				_ = json.Unmarshal(v, &traceparent)
+			}
+			if v, ok := root["baggage"]; ok {
+				_ = json.Unmarshal(v, &baggage)
+			}
+			parts := strings.Split(topic, "/")
+			if len(parts) < 2 {
+				slog.Error("Topic not handled", "topic", topic)
+				return
+			}
+			deviceType := capitalize(parts[0])
+			location := capitalize(parts[1])
+			if deviceType == "Sensor" {
+				var common dev.Device
+				if err := json.Unmarshal(payload, &common); err != nil {
+					slog.Warn("JSON issue", "topic", topic, "err", err)
+					return
+				}
+				common.Location = location
+				for fieldName, node := range root {
+					if len(fieldName) < 6 || fieldName[:6] != "input_" || fieldName == "input_location" {
+						continue
+					}
+					var sensor dev.Sensor
+					if err := json.Unmarshal(node, &sensor); err != nil {
+						slog.Error("Deserialization failure", "topic", topic, "field_name", fieldName, "err", err)
+						continue
+					}
+					sensor.UpdateFrom(&common)
+					evEvent := &ev.Event{Conn: rabbitConn, Source: topic, Device: &sensor, Traceparent: traceparent, Baggage: baggage}
+					evEvent.Run(dc)
+				}
+				return
+			}
+			if deviceType == "Meter" {
+				var meter dev.Meter
+				if err := json.Unmarshal(payload, &meter); err != nil {
+					slog.Warn("JSON issue", "topic", topic, "err", err)
+					return
+				}
+				meter.Location = location
+				evEvent := &ev.Event{Conn: rabbitConn, Source: topic, Device: &meter, Traceparent: traceparent, Baggage: baggage}
+				evEvent.Run(dc)
+				return
+			}
+			slog.Warn("Unknown inferred device type", "topic", topic)
+			return
+		}
 		slog.Debug("Topic not yet supported", "topic", topic)
 	}
 }
@@ -86,4 +145,9 @@ func isText(payload []byte) bool {
 		}
 	}
 	return true
+}
+
+func capitalize(s string) string {
+	if s == "" { return s }
+	return strings.ToUpper(s[:1]) + s[1:]
 }
