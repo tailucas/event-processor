@@ -1,9 +1,8 @@
 ---
 globs:
   - 'app/**'
-  - 'src/**'
+  - 'go/**'
   - 'pyproject.toml'
-  - 'pom.xml'
   - 'config/**'
 ---
 # event-processor Messaging Patterns (ZeroMQ, RabbitMQ, MQTT)
@@ -12,49 +11,23 @@ Generic `tailucas_pylib` messaging usage lives in
 `agent-toolkit/rules/15-tailucas-pylib-messaging.md`. This file records the
 event hub's own wiring:
 
-- **ZeroMQ** is in-process on the Python side and inside the Java process
-  (`inproc://`); the Java outbound queue serialises every MQTT publish. The Go
-  implementation uses Paho's concurrency-safe Go client with per-message handlers.
-- **RabbitMQ** carries events between the event core (Java or Go) and the
-  Python web app using the topic exchange; broker-at-the-edge applies as described in the
-  global rule. Event triggers are published on the control exchange; device
-  updates are consumed from the event exchange.
+- **ZeroMQ** is in-process on the Python side (`inproc://`). The Go event
+  processor uses Paho's concurrency-safe Go client with per-message handlers.
+- **RabbitMQ** carries events between the Go event processor and the Python
+  web app using the topic exchange; broker-at-the-edge applies as described in
+  the global rule. Event triggers are published on the control exchange;
+  device updates are consumed from the event exchange.
 - **MQTT** is the device-facing transport, and in this project it is real: the
-  selected event core (Java `MqttClient` or Go Paho client) owns MQTT and the
-  Ring bridge publishes device state and images. The Python web app never speaks
-  MQTT; when `USE_GO_APP=true` it calls the Go core over gRPC, otherwise it calls
-  the Java HTTP surface.
+  Go event processor owns MQTT and the Ring bridge publishes device state and
+  images. The Python web app never speaks MQTT; it calls the Go core over gRPC
+  (`app/grpc_client.py`).
 
-## 1. ZeroMQ specifics (Python and Java)
+## 1. ZeroMQ specifics (Python)
 
 Python uses `ZmqRelay`, `ZmqWorker` and `exception_handler` from
 `tailucas_pylib` per the global rule. The Python pipeline carries
 `PipelineMessage` with a `trace_context: dict[str, str]` field; producers inject,
 relays re-inject a refreshed context, and consumers extract it.
-
-### The Java outbound queue (`inproc://mqtt-send`)
-
-The Java side uses the same pattern for the opposite direction: a `PUSH` socket
-feeds a `PULL` socket that owns a resource. `EventProcessor.publishMqtt(topic,
-payload)` is the only public way to publish MQTT — the MQTT client is not thread
-safe, so the MQTT thread consumes the queue and performs every
-`mqttClient.publish` itself.
-
-- **The consumer binds.** `inproc` requires the endpoint to exist before a
-  publisher connects, so the long-lived MQTT thread binds the `PULL` at startup
-  and request-time publishers connect a short-lived `PUSH`. (This matches the
-  Python convention in `exception_handler`, where `PULL`/`PUB`/`REP` bind.)
-- **Framing is `topic\npayload`**, split on the *first* newline only, so a payload
-  may contain newlines. An empty topic or a frame without a separator is logged
-  and dropped rather than throwing: one bad message must not kill the thread that
-  also carries every device event.
-- **A publisher never blocks a request.** The `PUSH` sets a send timeout, so a dead
-  pipeline returns `false` (reported to the caller as "publish failed") instead of
-  hanging the HTTP request.
-- **Symptom to remember:** an `inproc` endpoint that is only ever *connected* to,
-  never bound, accepts sends silently and delivers nothing. That is what
-  `inproc://mqtt-send` did before the snapshot command needed it — the socket
-  existed and logged nothing, which looked like "no messages" rather than a bug.
 
 ### Trace context travels with the message
 
@@ -122,12 +95,11 @@ and topic names come from `config/app.conf` and the deployment environment.
 ## 3. MQTT — lightweight pub/sub for constrained devices
 
 MQTT is the **device-facing** transport, and in this project it is real: the
-selected event core runs a Paho client and subscribes to everything (`#`),
-while the Ring bridge publishes device state and images onto the same broker. The
-Python web app never speaks MQTT — it reaches the event core through gRPC
-(`app/grpc_client.py`) when `USE_GO_APP=true` or through the Java REST surface
-otherwise, so there is one client, one topic vocabulary, and one place where
-MQTT quirks live. (base-app itself does not use MQTT; do not add a second client
+Go event processor runs a Paho client and subscribes to everything (`#`),
+while the Ring bridge publishes device state and images onto the same broker.
+The Python web app never speaks MQTT — it reaches the Go core through gRPC
+(`app/grpc_client.py`), so there is one client, one topic vocabulary, and one
+place where MQTT quirks live. (base-app itself does not use MQTT; do not add a second client
 to the Python side.)
 
 MQTT is a **publish/subscribe** protocol designed for constrained

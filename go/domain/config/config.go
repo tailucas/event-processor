@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// InputConfig mirrors Java InputConfig.
+// InputConfig is the input device configuration.
 type InputConfig struct {
 	ID                   int64  `json:"id" msgpack:"id"`
 	DeviceKey            string `json:"device_key" msgpack:"device_key"`
@@ -24,7 +24,7 @@ type InputConfig struct {
 	InfoNotify           bool   `json:"info_notify" msgpack:"info_notify"`
 }
 
-// OutputConfig mirrors Java OutputConfig.
+// OutputConfig is the output device configuration.
 type OutputConfig struct {
 	ID                  int64  `json:"id" msgpack:"id"`
 	DeviceKey           string `json:"device_key" msgpack:"device_key"`
@@ -39,7 +39,7 @@ type OutputConfig struct {
 	AutoScheduleDisable string `json:"auto_schedule_disable" msgpack:"auto_schedule_disable"`
 }
 
-// MeterConfig mirrors Java MeterConfig.
+// MeterConfig is the meter configuration.
 type MeterConfig struct {
 	ID                        int64  `json:"id" msgpack:"id"`
 	InputDeviceID             int64  `json:"input_device_id" msgpack:"input_device_id"`
@@ -56,7 +56,7 @@ type MeterConfig struct {
 	MeterReadingUnitPrecision *int   `json:"meter_reading_unit_precision" msgpack:"meter_reading_unit_precision"`
 }
 
-// HAConfig mirrors Java HAConfig.
+// HAConfig is the Home Assistant discovery configuration.
 type HAConfig struct {
 	Name                string          `json:"name" msgpack:"name"`
 	UniqueId            string          `json:"unique_id" msgpack:"unique_id"`
@@ -312,9 +312,9 @@ func (d *HAConfigDevice) GetMdl() string {
 	return d.Mdl
 }
 
-// UnmarshalJSON matches Jackson's coercion for Home Assistant discovery
-// payloads: numeric and boolean values are accepted for String fields (for
-// example min/max and code_arm_required).
+// UnmarshalJSON tolerates Home Assistant discovery payloads: numeric and
+// boolean values are accepted for String fields (for example min/max and
+// code_arm_required).
 func (h *HAConfig) UnmarshalJSON(data []byte) error {
 	if string(data) == "null" {
 		return nil

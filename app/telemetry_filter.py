@@ -9,8 +9,8 @@ so a high-frequency internal route multiplies the trace volume.
 from collections.abc import MutableMapping
 from typing import Any
 
-#: The device-config pull path (``tailucas.app.provider.DeviceConfig``). The Java
-#: event processor fetches these whenever its config cache is cold or expired, and
+#: The device-config pull path (the Go ``DeviceConfig`` client). The event
+#: processor fetches these whenever its config cache is cold or expired, and
 #: the console reads ``input_configs`` for the device list. These are configuration
 #: reads, not state transitions worth tracing. ``ConfigType`` values lower-case to
 #: exactly these names; ``ha_config`` is declared but has no route.

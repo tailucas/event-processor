@@ -124,7 +124,7 @@ jobs:
 
           # The FastAPI app sets app.state.startup_complete only after its thread
           # nanny is running; /api/running exposes it. Container 8080 -> host 8095.
-          # (Host 8085 is the Java/Spring app, which answers a 404 JSON on /.)
+          # (Host 8085 is the Go event core health surface.)
           for _ in $(seq 1 20); do
             if [ "$(curl -fsS --max-time 5 http://127.0.0.1:8095/api/running 2>/dev/null)" = "true" ]; then
               echo "FastAPI app reports startup complete"

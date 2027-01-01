@@ -108,28 +108,24 @@ generic path:
 
 | Need | Path | Example |
 |---|---|---|
-| Read device state | gRPC `GetDevices` when `USE_GO_APP=true`, otherwise `GET` the Java REST API in an executor | `/ring` → `GET /devices` |
+| Read device state | gRPC `GetDevices` to the Go event processor in an executor | `/ring` → `GetDevices` |
 | Change an input/output's enabled state | ZMQ to the Python `EventProcessor` (`{"bot": {"command": ...}}` → `URL_WORKER_APP`, replies pushed back to `URL_WORKER_TELEGRAM_BOT`) | `/inputon`, `/outputoff` |
-| Ask for something only the event core can do | gRPC `RequestSnapshot` when `USE_GO_APP=true`, otherwise `POST` the Java REST API in an executor | `/snapshot` → `POST /snapshot` |
+| Ask for something only the event core can do | gRPC `RequestSnapshot` to the Go event processor in an executor | `/snapshot` → `RequestSnapshot` |
 
 The generic `/inputon`, `/inputoff`, `/outputon`, `/outputoff` commands share
 `telegram_bot_cmd` and use the middle path. **A new command that only reads does
-not use it**, and a command that makes hardware act belongs on the event core
-(Java or Go, because the selected core owns MQTT — see `mq.md` §3) — never
-publish from the web app, and never block the event loop on either call. A
+not use it**, and a command that makes hardware act belongs in the Go event core
+(because the core owns MQTT — see `mq.md` §3) — never publish from the web app,
+and never block the event loop on either call. A
 global error handler (`telegram_error_handler`) is always registered.
 
 ### Configuration and credentials
 
 - Bot token: `creds.get_creds(f"Telegram/{APP_NAME}/token")` — never hardcode.
 - Allowlist / chat room: `app_config.get("telegram", ...)` from `config/app.conf`.
-- Remote services: when `USE_GO_APP=true`, the Go event core is addressed over
-  gRPC at `EVENT_PROCESSOR_GRPC_HOST`/`EVENT_PROCESSOR_GRPC_PORT` (defaults
-  `localhost:50051` in the same container) through `app/grpc_client.py`. When
-  `USE_GO_APP=false`, `app_config.get("app", "event_processor_address")` is the
-  Java event processor base URL (`http://host.docker.internal:8085` in the
-  container) and commands use its REST API, e.g. `GET
-  {event_processor_address}/devices`, with an explicit `timeout`.
+- Remote services: the Go event core is addressed over gRPC at
+  `EVENT_PROCESSOR_GRPC_HOST`/`EVENT_PROCESSOR_GRPC_PORT` (defaults
+  `localhost:50051` in the same container) through `app/grpc_client.py`.
 
 ---
 
@@ -245,7 +241,7 @@ rate-limits the queue.
 /snapshot front gate       # one camera: label, partial label, or Ring device id
 ```
 
-**Resolution.** The argument is matched against `GET /devices` where
+**Resolution.** The argument is matched against `GetDevices` where
 `component == "camera"` (`app/snapshot_command.select_cameras`): exact label, then
 case-insensitive substring, then the Ring device id. No match, or several matches,
 is refused with the candidate list — never guess, and never wake a camera the
@@ -256,14 +252,13 @@ dropped.
 
 **Two kinds of camera, one command.** Ring cameras are MQTT devices, addressed by
 publishing `PRESS` to the bridge. The others are *output* configurations that the
-snapshot processor captures from on trigger; they never appear in `GET /devices`,
+snapshot processor captures from on trigger; they never appear in `GetDevices`,
 so the bot enumerates them itself (`snapshot_camera_outputs`, read under its own
 Flask app context) and passes their keys to the processor, which publishes the
 normal output trigger for each. The same window and the same trace cover both.
 
-**Transport.** When `USE_GO_APP=true`, one gRPC `RequestSnapshot` call in an
-executor, carrying the W3C trace metadata built on the event loop; otherwise one
-`POST {event_processor_address}/snapshot` (`device_key` only when one was named).
+**Transport.** One gRPC `RequestSnapshot` call in an executor, carrying the W3C
+trace metadata built on the event loop (`device_key` only when one was named).
 The processor publishes the bridge's `PRESS` and answers with `requested` and
 `skipped`, each skip naming a reason
 (`offline`, `recently_requested` with `retry_after_seconds`, `not_a_camera`,
@@ -293,10 +288,9 @@ says nothing about any other camera, and it must not list non-cameras as skips
 (one "not a camera" line per sensor buries the outcome).
 
 **Trace.** The command's span is `telegram.snapshot`. The carrier is injected on
-the event loop (`_trace_headers()`) and sent as gRPC metadata for Go or HTTP
-headers for Java. The Java processor continues that trace in its
-`snapshot.request` span; the Go gRPC server extracts the metadata in
-`TraceUnaryInterceptor()` and creates a server span for the RPC (which parents its
-event/output spans). The picture — which comes back through the bridge with no
-context — starts its own trace whose span *links* to that request. Expect two
-traces joined by a link, not one long trace; see `observability.md` §2–3.
+the event loop (`_trace_headers()`) and sent as gRPC metadata. The Go gRPC server
+extracts the metadata in `TraceUnaryInterceptor()` and creates a server span for
+the RPC (which parents its event/output spans). The picture — which comes back
+through the bridge with no context — starts its own trace whose span *links* to
+that request. Expect two traces joined by a link, not one long trace; see
+`observability.md` §2–3.

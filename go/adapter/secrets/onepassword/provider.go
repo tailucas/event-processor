@@ -30,7 +30,7 @@ func (p *Provider) ListVaults() ([]onepassword.Vault, error) {
 }
 
 // ReadSecretOrEnv returns the value of an environment variable, falling back
-// to /run/secrets/<lowercase-name> like the Java OnePassword provider.
+// to /run/secrets/<lowercase-name> when the environment variable is absent.
 func ReadSecretOrEnv(envVar string) string {
 	if value, ok := os.LookupEnv(envVar); ok {
 		return value
@@ -53,7 +53,7 @@ func ReadSecretFile(path string) string {
 }
 
 // GetField returns a field value, optionally scoped to a section label.
-// Fields without a section are ignored (Java OnePasswordTest.sectionlessFieldNeverMatches).
+// Fields without a section are ignored.
 func (p *Provider) GetField(itemTitle, fieldName, sectionName string) (string, error) {
 	if itemTitle == "" || fieldName == "" {
 		return "", fmt.Errorf("credential title and field name are required")

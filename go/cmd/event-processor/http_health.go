@@ -8,8 +8,8 @@ import (
 	"time"
 )
 
-// newHTTPHealthMux builds the HTTP surface served on the legacy Java port.
-// It keeps the health probes available when the Go processor replaces Java.
+// newHTTPHealthMux builds the HTTP surface served on port 8085 for health probes
+// and operator checks.
 func newHTTPHealthMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	handler := func(w http.ResponseWriter, r *http.Request) {

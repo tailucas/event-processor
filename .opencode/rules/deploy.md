@@ -30,10 +30,7 @@ The home-automation **event hub**. It is the most composite of the apps:
 * a **Python asyncio service** (`app/__main__.py`) that bridges MQTT, RabbitMQ and
   ZeroMQ, watches Ring devices, sends Telegram notifications, and serves a
   **FastAPI** config/API surface;
-* a **Go event processor** (`go/`), selected with `USE_GO_APP=true` (the
-  `python-golang` image default) and run as `/opt/app/event-processor`.
-  Legacy Spring Boot Java sources (`src/main/java`, `pom.xml`) remain in the
-  repo but are not built or shipped in the image;
+* a **Go event processor** (`go/`), run as `/opt/app/event-processor`;
 * a **cron** job (`config/cron/backup_db`) plus `backup_db.sh` that copies the
   SQLite database to S3.
 
@@ -51,8 +48,8 @@ answers — see §6.
 | **Locale** | `LANG`/`LANGUAGE`/`LC_ALL` in `.env`; image generates `en_ZA.UTF-8` from the build args. |
 | **`./data`** | See §3 — it holds the primary SQLite database. |
 
-The build needs **no** secret: `mvn package` runs against mocked tests, and
-`uv sync --no-dev` resolves from PyPI.
+The build needs **no** secret: the Go module builds inside the `python-golang`
+base image and `uv sync --no-dev` resolves from PyPI.
 
 ## 3. `./data/` — what it is, and the rules
 
@@ -85,7 +82,7 @@ Rules that follow from that:
 |---|---|
 | Host / dir | `acer`, `/home/tai/event-processor` |
 | Container | `event-processor-app-1`, image `tailucas/event-processor`, up with `restarts=0` |
-| Ports | 4041→4040 (ngrok), 8095→8080 (**FastAPI**), 8085→8085 (**Java or Go health/API**), 50051 (Go gRPC, internal), 9400→9400 (metrics) |
+| Ports | 4041→4040 (ngrok), 8095→8080 (**FastAPI**), 8085→8085 (**Go health/API**), 50051 (Go gRPC, internal), 9400→9400 (metrics) |
 | Image ref | `tailucas/event-processor:latest` (`lab_image_event_processor`) |
 | Catalog | `ansible/vars/container_catalog.yml` → `event-processor` |
 | Secrets live | Host `.env` (mode `0600`) carries `OP_CONNECT_HOST=http://host.docker.internal:8082`, `OP_CONNECT_TOKEN` and `OP_VAULT`; compose `secrets:` is not used |
@@ -97,39 +94,34 @@ Everything in the generic checklist applies; these are the deltas.
 
 1. **Branch is `master`, not `main`.** Both workflows trigger on `master`. A
    copy of the reference workflows would never fire.
-2. **Two apps, one container.** `USE_GO_APP=true` runs `gobin` (Go) in the
-   `python-golang` image; there is no Java jar in the image, so `USE_GO_APP=false`
-   is legacy-only. A Python-only health check can pass while the event core is
-   dead, and vice versa. The Go core exposes HTTP health probes on 8085 and gRPC
-   on 50051; the Python side-car uses gRPC when Go is selected.
+2. **Two apps, one container.** `app_entrypoint.sh` adds `gobin` (Go) to the
+   `python-golang` image. A Python-only health check can pass while the event
+   core is dead, and vice versa. The Go core exposes HTTP health probes on 8085
+   and gRPC on 50051; the Python side-car uses gRPC.
 3. **`OP_CONNECT_HOST` default was wrong.** The compose file injected
    `OP_CONNECT_HOST=${OP_CONNECT_HOST:-http://host.docker.internal:8080}` — port
    **8080**, but the 1Password Connect *API* is on **8082** (8080 is this app's
    own FastAPI port). The injected default is now removed; `.env` must carry
    `OP_CONNECT_HOST=http://host.docker.internal:8082`.
-4. **No Java build in the image.** The `python-golang` base has no
-   Java/Maven toolchain, so the `Dockerfile` no longer builds a jar and the old
-   Maven-`PATH` workaround is gone. Legacy Java files remain in the repo only
-   for standalone use.
-5. **`.python-version` is already pinned to `3.14`** and copied into the image.
-6. **`ruff` and `mypy` are both clean** on `app/` (verified 2026-11-27), so CI
-   gates on both. CI also runs `gofmt`, `go vet` and `go test`; the legacy Java
-   half is no longer built by the image.
-7. **Build output is large** (`target/`, the fat jar) — `.dockerignore` excludes
-   `target/`, which otherwise doubles the context and invalidates cache.
+4. **`.python-version` is already pinned to `3.14`** and copied into the image.
+5. **`ruff` and `mypy` are both clean** on `app/`, so CI gates on both. CI also
+   runs `gofmt -l .`, `go vet ./...`, `go test -count=1 ./...`, the Python
+   pytest suite and the Docker image build.
+6. **Build output is large** — keep `.dockerignore` excluding build contexts
+   and the live `data/` directory so image builds stay reproducible and never
+   upload the SQLite database.
 9. **Deploy refreshes `.env` from 1Password.** The deploy job now regenerates
    the host `.env` from the `ENV.event-processor` 1Password item before
    recreating the stack (see the `Refresh .env from 1Password` step). It still
    never edits `docker-compose.yml`, and the image build stays in CI. Host
    `base.env` must stay in sync with the repo or the refresh drops locale keys.
 
-8. **`POST /snapshot` is the one verb that makes hardware act.** It publishes the
-   Ring bridge's on-demand snapshot trigger (`mq.md` §3), so every camera it names
-   wakes up, and the resulting image flows through the normal output links (an SMS
-   can follow). Treat it as an operational action, never as a probe. `GET /devices`
-   is the read-only check for the Java backend; with `USE_GO_APP=true` the
-   read-only checks are the Go health endpoints and the gRPC `GetDevices` call
-   (port 50051 is internal to the container).
+8. **`POST /snapshot` (gRPC `RequestSnapshot`) is the one verb that makes
+   hardware act.** It publishes the Ring bridge's on-demand snapshot trigger
+   (`mq.md` §3), so every camera it names wakes up, and the resulting image flows
+   through the normal output links (an SMS can follow). Treat it as an operational
+   action, never as a probe. The read-only checks are the Go health endpoints and
+   the gRPC `GetDevices` call (port 50051 is internal to the container).
 
 ## 5b. Fork isolation (verified 2026-12-30)
 
@@ -176,11 +168,9 @@ the Python `/api/running` and the Go core logs/health.
 Do **not** use `ss -ltn` as evidence: every published port is accepted by
 `docker-proxy` whether or not anything is behind it.
 
-Do **not** probe with `POST http://127.0.0.1:8085/snapshot` either: it wakes every
-camera and sends an SMS through the existing links. To exercise the snapshot path
-deliberately, name one camera (`?device_key=…` from `GET /devices`) and expect `202`
-with that device in `requested`, plus a `Ring event`/`image` line within a few
-seconds — or a `skipped` reason explaining why not.
+Do **not** probe snapshot requests either: they wake cameras and can send SMS
+through the existing links. To exercise the path deliberately, use the Telegram
+`/snapshot` command or automation-tests and name one camera.
 
 ## 7. If a host still has the pre-migration secrets layout
 

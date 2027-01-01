@@ -50,12 +50,6 @@ COPY --chown=app:app config/app.conf ./config/app.conf
 COPY --chown=app:app static ./static
 COPY --chown=app:app templates ./templates
 COPY --chown=app:app app_entrypoint.sh .
-# The python-golang runtime image has no Java toolchain or jar; the Go core is
-# the only event processor present. Legacy Java assets remain in the repo only.
-ENV USE_GO_APP=true
-ENV RUN_JAVA_APP=false
-ENV RUN_GO_APP=false
-ENV RUN_GO_BINARY=false
 # example HTTP backend
 # EXPOSE 8080
 # gRPC interface

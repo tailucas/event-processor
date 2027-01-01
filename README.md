@@ -155,11 +155,10 @@ Install these tools and ensure they're on your environment `$PATH`:
 
 * **`make`**: Build orchestration (GNU Make) - https://www.gnu.org/software/make/
 * **`docker`** and **`docker-compose`**: Container runtime and composition - https://docs.docker.com/engine/install/
-* **`mvn`** (Maven 3.9+): Java build tool - https://maven.apache.org/download.cgi
+* **`go`** (1.26.3+): Go toolchain - https://go.dev/dl/
 * **`uv`**: Python package manager - https://docs.astral.sh/uv/getting-started/installation/
 
 For local development (optional):
-* **`java`** and **`javac`**: Java 26+ runtime/compiler (Amazon Corretto recommended)
 * **`python3`**: Python 3.14+ runtime
 * **`poetry`**: Legacy dependency management (if not using uv)
 
@@ -312,47 +311,17 @@ The Flask admin UI (mounted at `/admin` on the FastAPI server; `localhost:8080` 
 
 ## Config API (device info posts)
 
-The Java event processor uses this application as its configuration source
-(`CONFIG_HOST`/`CONFIG_HOST_PORT`, published as `8095:8080`). On every device
-heartbeat it posts the current device state to `POST /api/device_info`
-(`tailucas.app.provider.DeviceConfig`), which the FastAPI server forwards into
-the in-process ZeroMQ pipeline.
+The Go event processor uses this application as its configuration source
+(`CONFIG_HOST`/`CONFIG_HOST_PORT`, published as `8095:8080`). On device
+heartbeats it posts the current device state to `POST /api/device_info`, which
+the FastAPI server forwards into the in-process ZeroMQ pipeline. The Go
+processor also fetches device configuration from the FastAPI/Flask config API
+(`/api/input_config`, `/api/output_config`, `/api/meter_config`,
+`/api/output_link`) with an in-memory cache.
 
-That post travels over a pooled HTTP/1.1 connection, so both ends must agree on
-how long an idle connection may live:
-
-- **Server** - uvicorn's `timeout_keep_alive` is `API_KEEP_ALIVE_SECONDS`
-  (default `60`). uvicorn closes an idle connection **without sending a
-  response** and does not advertise that timeout to clients.
-- **Client** - the JVM exports `-Djdk.httpclient.keepalive.timeout`
-  (default `2` seconds, `JAVA_CLIENT_KEEPALIVE_SECONDS`) from
-  `app_entrypoint.sh`, so pooled sockets are retired long before the server
-  closes them (the JDK default is 1200 s, so it cannot infer the server's
-  timer without being told).
-
-The failure these settings prevent looks like this:
-
-```
-java.io.IOException: HTTP/1.1 header parser received no bytes
-Caused by: java.io.EOFException: EOF reached while reading
-```
-
-That is the client writing a request onto a socket the peer closed (or was
-closing) before writing a single response byte. The JDK retries a request that
-fails on a reused, peer-closed pooled socket, so an isolated occurrence is
-usually invisible; a WARN from `DeviceConfig` means *both* attempts failed,
-which in practice means the peer closed mid-request: uvicorn starting or
-stopping (the Python side needs several seconds to come up - 1Password, Sentry,
-database, MQTT discovery), the process being resource-starved (EMFILE), or an
-intermediary (Docker's userland proxy on `8095`, the tailnet) tearing the
-connection down.
-
-`DeviceConfig` therefore logs the WARN with `attempts`/`uri`/`config_host`/
-`config_host_port`, backs off between attempts (the endpoint is idempotent), and
-increments the `device_config.post.failures` counter (`reason=io|http_status`).
-Many WARNs in the same second across different `device_key`s indicate a
-server-wide outage; a lone WARN every few hours points at a keep-alive boundary
-race.
+The Python API server holds idle HTTP keep-alive connections for
+`API_KEEP_ALIVE_SECONDS` (default `60`). Clients should retire pooled
+connections before that timeout; override it for slow or non-standard clients.
 
 ## Ring events
 
@@ -455,8 +424,8 @@ message, the processor waits for the first `ring/#` message:
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `app.ring-discovery-timeout-seconds` (`APP_RING_DISCOVERY_TIMEOUT_SECONDS`) | `120` | How long to wait; `0` disables the check |
-| `app.ring-discovery-required` (`APP_RING_DISCOVERY_REQUIRED`) | `false` | Exit instead of continuing when the check fails |
+| `RING_DISCOVERY_TIMEOUT_SECONDS` | `120` | How long to wait; `0` disables the check |
+| `RING_DISCOVERY_REQUIRED` | `false` | Exit instead of continuing when the check fails |
 
 Outcomes:
 
@@ -468,9 +437,8 @@ Outcomes:
   stable dedup key `<app>-ring-discovery` (deduplicated across restarts, so
   repeated restarts update one incident instead of opening a new one). It is
   gated by the `pager-duty-tickets` feature flag like every other incident.
-- **`app.ring-discovery-required=true`** - exits with
-  `EXIT_CODE_RING_DISCOVERY` (64) so the supervisor restart loop makes the
-  failure loud instead of running degraded.
+- **`RING_DISCOVERY_REQUIRED=true`** - exits non-zero so the supervisor
+  restart loop makes the failure loud instead of running degraded.
 - **Late recovery** - a successful start that failed the check keeps watching
   for up to 12 hours, then resolves the incident as soon as the bridge publishes
   again.
@@ -479,7 +447,7 @@ Startup is blocked for at most the configured timeout, and the wait happens afte
 the Prometheus endpoint and HTTP API are up, so `/metrics` stays scrapeable
 while the check is pending. Because a failure here is *Ring-specific*, the
 default is to continue (cameras, detectors and meters keep working). Use
-`ring-discovery-required` only if a Ring outage should stop the whole processor.
+`RING_DISCOVERY_REQUIRED=true` only if a Ring outage should stop the whole processor.
 
 ### Health metrics
 
@@ -587,8 +555,8 @@ itself is not returned here: it arrives on the normal event path.
 
 ### Telegram `/ring`
 
-`/ring` (allowlisted users only) fetches `GET /devices` from the Java processor and
-replies with every Ring device, its health and its current entity states:
+`/ring` (allowlisted users only) calls the Go processor's `GetDevices` gRPC method
+and replies with every Ring device, its health and its current entity states:
 
 ```
 🔔 *Ring devices* — 20 known, 20 online
@@ -623,8 +591,8 @@ Ring device id) targets just that Ring camera:
 Requested 2 of 3: skipped `Pool Camera` (offline).
 ```
 
-The web app resolves the argument against `GET /devices` and calls the processor's
-`POST /snapshot` endpoint (no `device_key` means every camera). The processor
+The web app resolves the argument against `GetDevices` and calls the processor's
+`RequestSnapshot` gRPC method (no `device_key` means every camera). The processor
 publishes `PRESS` to `ring/<location>/camera/<device>/take_snapshot/command` — the
 bridge's on-demand snapshot trigger — and the picture comes back on
 `.../snapshot/image` as a normal event. Selection and reply composition live in
@@ -681,7 +649,7 @@ So the only steps are in the hub:
    the JPEG attached.
 
 The payload is kept **only** on the output path: `state`, the `ring_event` metric,
-logs and the `GET /devices` view all report the constant `binary_payload`, and
+logs and the `GetDevices` view all report the constant `binary_payload`, and
 `Ring.toString()` abbreviates anything that could carry it. The serialised device
 published to the output carries the bytes as `image`, which
 `tailucas_pylib.device.Device` reads into `BotMessage.image` → `send_media_group`.
@@ -694,12 +662,11 @@ message, and nothing is forwarded.
 
 Primary build and deployment orchestration (run `make help` for all targets):
 
-- `make build` - Build Docker image with Java compilation, Python dependencies, and asset bundling
+- `make build` - Build Docker image with Go compilation, Python dependencies, and asset bundling
 - `make run` - Run container in foreground with full log output
 - `make rund` - Run container detached (persists after terminal close)
 - `make configure` - Regenerate `.env` from 1Password via `dot_env` (no image build; `docker-compose.yml` is host-owned)
 - `make datadir` - Create data directory with proper permissions
-- `make java` - Compile Java artifacts with Maven (standalone Java build)
 - `make python` - Setup Python virtual environment with uv
 - `make push` - Push built image to Docker Hub/registry
 - `make dev` - Build and enter the development container (host only)
@@ -723,9 +690,6 @@ Multi-stage build process (both stages use the `python-golang` base variant):
    - Cron job configuration
    - Runs as user `app` (UID 999)
 
-Legacy Java sources and `pom.xml` remain in the repo for standalone use but are
-not built or shipped in the image.
-
 ### Dependencies
 
 **Python** (`pyproject.toml`, managed via uv):
@@ -744,36 +708,14 @@ not built or shipped in the image.
 - `sentry-sdk[flask]>=2.37.0` - Error tracking
 - `tailucas-pylib>=0.9.0` - Shared utilities
 
-**Java** (Maven, Spring Boot 4.1.0 parent):
-- Core: commons-lang3, ini4j, SLF4J
-- Messaging: RabbitMQ client, MQTT (Paho)
-- Data: Jackson (JSON/MessagePack)
-- Monitoring: Prometheus metrics, Sentry Spring Boot
-- Distributed: PagerDuty integration, Unleash feature flags
-- JMX: Remote management capabilities
-
 ### Port Mappings
 
 From docker-compose.yml:
 
 - `4041:4040` - ngrok API management interface
 - `8095:8080` - Python FastAPI server (Flask admin UI mounted at `/admin`)
-- `8085:8085` - Java Spring Boot API (`GET /devices`, `POST /snapshot`, `POST /invalidate_config`)
+- `8085:8085` - Go event processor HTTP health endpoints (`/healthz`, `/livez`, `/readyz`, `/actuator/health`, `/api/running`, `/api/ping`); the gRPC service listens on `50051` inside the container
 - `9400:9400` - Prometheus metrics endpoint
-
-## Java Configuration
-
-This project includes Spring Boot integration. For local JMX profiling, use these VM arguments:
-
-```
--Djava.net.preferIPv4Stack=true \
--Dcom.sun.management.jmxremote.host=127.0.0.1 \
--Dcom.sun.management.jmxremote.port=3333 \
--Dcom.sun.management.jmxremote.ssl=false \
--Dcom.sun.management.jmxremote.authenticate=false
-```
-
-The `EventProcessor` Java class is the main entry point, providing complementary functionality to the Python application.
 
 <!-- LICENSE -->
 ## License
@@ -852,7 +794,7 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
 [zmq-url]: https://zeromq.org/
 [zmq-shield]: https://img.shields.io/static/v1?style=for-the-badge&message=ZeroMQ&color=DF0000&logo=ZeroMQ&logoColor=FFFFFF&label=
 
-## Go port
+## Go event processor
 
 The Go implementation of the event processor lives under `go/` and builds with:
 
@@ -861,9 +803,7 @@ cd go && go build ./... && go test ./...
 ```
 
 The container image is built from the `python-golang` base variant and ships
-the Go binary only (`USE_GO_APP=true`). Legacy Java assets remain in the repo,
-but the image has no Java toolchain or jar.
-
-The Go service exposes the gRPC `EventProcessor` interface
+the Go binary at `/opt/app/event-processor`. The Go service exposes the gRPC
+`EventProcessor` interface
 (`go/internal/grpc/proto/event_processor.proto`) used by the Python side-car,
 plus the health probes on port 8085.

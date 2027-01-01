@@ -19,7 +19,7 @@ func haConfigWithIds(name string, ids []string) *config.HAConfig {
 	return &config.HAConfig{Device: &config.HAConfigDevice{IDs: ids, Name: name, Mf: "Ring", Mdl: "Alarm"}}
 }
 
-func TestRingJavaParity(t *testing.T) {
+func TestRingBehavior(t *testing.T) {
 	const statusTopic = "ring/component/alarm/device-123/status"
 	const motionTopic = "ring/component/alarm/device-123/motion/state"
 

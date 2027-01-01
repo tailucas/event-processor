@@ -1,9 +1,4 @@
 {
     "python.analysis.typeCheckingMode": "off",
-    "java.configuration.runtimes": [
-        
-    ],
-    "java.configuration.updateBuildConfiguration": "automatic",
-    "java.compile.nullAnalysis.mode": "automatic",
     "python.defaultInterpreterPath": "/home/tai/dev/event-processor/.venv/bin/python"
 }

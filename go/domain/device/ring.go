@@ -23,7 +23,7 @@ var RingDeviceConfig DeviceConfigProvider
 var RingDeviceState *DeviceState
 
 type Ring struct {
-	// inconsistent casing preserved from Java
+	// inconsistent casing preserved from the device bridge payloads
 	ArmedBy      string `json:"ArmedBy" msgpack:"ArmedBy"`
 	ArmedTime    string `json:"ArmedTime" msgpack:"ArmedTime"`
 	DisarmedBy   string `json:"DisarmedBy" msgpack:"DisarmedBy"`
@@ -593,9 +593,9 @@ func (r *Ring) MarshalJSON() ([]byte, error) {
 	return json.Marshal(wire)
 }
 
-// UnmarshalJSON mirrors Jackson's tolerant coercion: ring-mqtt sends numbers
-// for some fields the Java model declares as String (for example
-// auxBatteryLevel), and ignores unknown properties.
+// UnmarshalJSON tolerates ring-mqtt sending numbers or booleans for fields
+// that are normally strings (for example auxBatteryLevel), and ignores unknown
+// properties.
 func (r *Ring) UnmarshalJSON(data []byte) error {
 	if string(data) == "null" {
 		return nil

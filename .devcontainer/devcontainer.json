@@ -4,6 +4,7 @@
     "customizations": {
         "vscode": {
             "extensions": [
+                "golang.go"
             ]
         }
     },
@@ -13,10 +14,7 @@
         },
         "ghcr.io/devcontainers/features/common-utils:2.7.1": {},
         "ghcr.io/devcontainers/features/rust:1.6.0": {},
-        "ghcr.io/devcontainers/features/java:1.8.3": {
-            "jdkDistro": "amzn",
-            "installMaven": true
-        },
+        "ghcr.io/devcontainers/features/go:1.4.0": {},
         "ghcr.io/devcontainers/features/python:1": {}
     },
     "remoteEnv": {

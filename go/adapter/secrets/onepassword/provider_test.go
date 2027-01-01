@@ -28,11 +28,11 @@ func field(label string, s *onepassword.ItemSection, value string) *onepassword.
 
 func TestGetFieldSectionMatching(t *testing.T) {
 	item := &onepassword.Item{Fields: []*onepassword.ItemField{
-		field("dsn", section("java"), "secret-dsn"),
-		field("other", section("java"), "x"),
+		field("dsn", section("primary"), "secret-dsn"),
+		field("other", section("primary"), "x"),
 	}}
 	p := NewProvider(&fakeClient{item: item}, "vault-1")
-	if got, err := p.GetField("Sentry", "dsn", "java"); err != nil || got != "secret-dsn" {
+	if got, err := p.GetField("Sentry", "dsn", "primary"); err != nil || got != "secret-dsn" {
 		t.Fatalf("got=%q err=%v", got, err)
 	}
 	if _, err := p.GetField("Sentry", "dsn", "python"); err == nil || !strings.Contains(err.Error(), "not found") {

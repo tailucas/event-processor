@@ -31,7 +31,6 @@ from opentelemetry.trace import SpanKind, StatusCode
 from pydantic import BaseModel, ConfigDict
 from pylru import lrucache
 from pytz import timezone
-import requests
 import schedule
 from schedule import ScheduleValueError
 import sentry_sdk
@@ -69,7 +68,6 @@ import zmq.asyncio
 from zmq.asyncio import Poller
 from zmq.error import Again, ZMQError
 
-from app.backend import use_go_backend
 from app.ring_report import format_ring_devices, split_message
 from app.schedule_time import normalize_schedule_time
 from app.snapshot_command import format_snapshot_result, select_cameras
@@ -1530,31 +1528,9 @@ def _trace_headers() -> dict[str, str]:
 
 
 def fetch_ring_devices(headers: dict[str, str] | None = None) -> list[dict]:
-    """Read the latest per-device state from the event processor.
-
-    When USE_GO_APP=true the Go processor is queried over gRPC; otherwise the
-    legacy Java HTTP endpoint is used.
-    """
-    if use_go_backend():
-        from app.grpc_client import fetch_ring_devices_grpc
-        return fetch_ring_devices_grpc(headers=headers)
-    api_server = app_config.get("app", "event_processor_address")
-    api_method = "devices"
-    response = requests.get(url=f"{api_server}/{api_method}", headers=headers, timeout=10)
-    response.raise_for_status()
-    devices = response.json()
-    if not isinstance(devices, list):
-        raise ValueError(f"Unexpected {api_method} payload")
-    log.info(
-        "Fetched Ring device state",
-        extra={
-            "api_server": api_server,
-            "api_method": api_method,
-            "device_count": len(devices),
-            "status_code": response.status_code,
-        },
-    )
-    return devices
+    """Read the latest per-device state from the Go event processor over gRPC."""
+    from app.grpc_client import fetch_ring_devices_grpc
+    return fetch_ring_devices_grpc(headers=headers)
 
 
 def snapshot_camera_outputs() -> list[dict]:
@@ -1580,52 +1556,18 @@ def request_camera_snapshots(
     camera_keys: list[str] | None = None,
     headers: dict[str, str] | None = None,
 ) -> dict:
-    """Ask the event processor for on-demand camera snapshots.
+    """Ask the Go event processor for on-demand camera snapshots over gRPC.
 
     ``device_key`` addresses a Ring camera; ``camera_keys`` address the cameras the
     snapshot processor captures from, which are triggered over the control exchange.
     With neither, the processor addresses every Ring camera, which is what a bare
     ``/snapshot`` means. The reply says what was asked for and what was skipped, so the
     bot can report honestly instead of claiming success.
-
-    ``headers`` carries this command's W3C trace context; the caller builds it on the
-    event loop, because ``run_in_executor`` does not propagate the active context
-    into the worker thread.
     """
-    if use_go_backend():
-        from app.grpc_client import request_snapshot_grpc
-        return request_snapshot_grpc(
-            device_key=device_key, camera_keys=camera_keys, headers=headers
-        )
-    api_server = app_config.get("app", "event_processor_address")
-    api_method = "snapshot"
-    params: list[tuple[str, str]] = []
-    if device_key:
-        params.append(("device_key", device_key))
-    for camera_key in camera_keys or []:
-        params.append(("camera_key", camera_key))
-    response = requests.post(
-        url=f"{api_server}/{api_method}",
-        params=params or None,
-        headers=headers,
-        timeout=30,
+    from app.grpc_client import request_snapshot_grpc
+    return request_snapshot_grpc(
+        device_key=device_key, camera_keys=camera_keys, headers=headers
     )
-    response.raise_for_status()
-    result = response.json()
-    if not isinstance(result, dict):
-        raise ValueError(f"Unexpected {api_method} payload")
-    log.info(
-        "Snapshot request accepted",
-        extra={
-            "api_server": api_server,
-            "api_method": api_method,
-            "device_key": device_key,
-            "requested_count": len(result.get("requested") or []),
-            "skipped_count": len(result.get("skipped") or []),
-            "status_code": response.status_code,
-        },
-    )
-    return result
 
 
 async def telegram_bot_ring(update: Update, context: TelegramContextTypes.DEFAULT_TYPE) -> None:
@@ -1652,7 +1594,7 @@ async def telegram_bot_ring(update: Update, context: TelegramContextTypes.DEFAUL
             )
 
             await context.bot.send_chat_action(chat_id=message.chat_id, action=ChatAction.TYPING)
-            # the state lives in the Java processor; never block the bot's loop on it
+            # the state lives in the Go event processor; never block the bot's loop on it
             devices = await asyncio.get_running_loop().run_in_executor(
                 None, fetch_ring_devices, _trace_headers()
             )
@@ -1708,7 +1650,7 @@ async def telegram_bot_snapshot(update: Update, context: TelegramContextTypes.DE
             )
 
             await context.bot.send_chat_action(chat_id=message.chat_id, action=ChatAction.TYPING)
-            # the device inventory lives in the Java processor; never block the loop on it
+            # the device inventory lives in the Go event processor; never block the loop on it
             devices = await asyncio.get_running_loop().run_in_executor(
                 None, fetch_ring_devices, _trace_headers()
             )
@@ -1787,35 +1729,13 @@ async def telegram_error_handler(update: Update, context: TelegramContextTypes.D
 
 
 def invalidate_remote_config(device_key):
-    if use_go_backend():
-        from app.grpc_client import invalidate_config_grpc
-        try:
-            invalidate_config_grpc(device_key, headers=_trace_headers())
-        except Exception as e:
-            log.warning(
-                "Unable to invalidate remote configuration",
-                extra={"device_key": device_key, "error": str(e)},
-            )
-        return
-    api_server = app_config.get("app", "event_processor_address")
-    api_method = "invalidate_config"
+    from app.grpc_client import invalidate_config_grpc
     try:
-        response = requests.post(url=f"{api_server}/{api_method}", params={"device_key": device_key})
-        log.debug(
-            "Remote config invalidation response",
-            extra={
-                "status_code": response.status_code,
-                "api_method": api_method,
-                "api_server": api_server,
-                "device_key": device_key,
-                "response": str(response),
-            },
-        )
-    except requests.exceptions.ConnectionError as e:
+        invalidate_config_grpc(device_key, headers=_trace_headers())
+    except Exception as e:
         log.warning(
             "Unable to invalidate remote configuration",
-            extra={"api_method": api_method, "api_server": api_server, "device_key": device_key},
-            exc_info=e,
+            extra={"device_key": device_key, "error": str(e)},
         )
 
 
@@ -2031,7 +1951,7 @@ class EventProcessor(AppThread):
                             # the bot reads the carrier from the payload it is
                             # given, so refresh that payload (not the envelope)
                             # with this hop's span: telegram.send then continues
-                            # this trace instead of the Java producer's
+                            # this trace instead of the upstream producer's
                             if isinstance(sms_message, dict):
                                 inject_into(sms_message)
                             self.bot.send_pyobj(sms_message)
@@ -2944,10 +2864,9 @@ class AutoScheduler(AppThread):
 
 
 # Seconds an idle HTTP keep-alive connection is held open by the API server.
-# Clients must retire their pooled connections sooner than this (the Java event
-# processor sets jdk.httpclient.keepalive.timeout in app_entrypoint.sh); a client
-# that reuses a socket this server has already closed gets no response bytes at
-# all. Override with API_KEEP_ALIVE_SECONDS for slow/non-standard clients.
+# Clients must retire their pooled connections sooner than this; a client that
+# reuses a socket this server has already closed gets no response bytes at all.
+# Override with API_KEEP_ALIVE_SECONDS for slow/non-standard clients.
 API_KEEP_ALIVE_SECONDS = int(os.environ.get("API_KEEP_ALIVE_SECONDS", "60"))
 
 
@@ -2967,10 +2886,8 @@ class ApiServer(Thread):
             # Idle keep-alive lifetime for client connections. uvicorn closes an
             # idle connection without sending a response; a client that reuses
             # such a socket sees "HTTP/1.1 header parser received no bytes".
-            # uvicorn does not advertise this timeout, so the Java event
-            # processor retires its pooled sockets first (see
-            # JAVA_CLIENT_KEEPALIVE_SECONDS in app_entrypoint.sh). Keep this
-            # comfortably above that client-side value.
+            # uvicorn does not advertise this timeout, so clients should retire
+            # pooled sockets first. Keep this comfortably above client idle values.
             timeout_keep_alive=API_KEEP_ALIVE_SECONDS,
         )
         self.server = uvicorn.Server(config)

@@ -25,8 +25,6 @@ variant:
 - **runtime** — starts from `ghcr.io/tailucas/base-app:${BASE_TAG}`, installs the
   locale/system packages this app needs, runs `app_setup.sh` and
   `python_setup.sh`, and copies the Go binary to `/opt/app/event-processor`.
-  Legacy Java sources remain in the repo but the image no longer builds or copies
-  a jar.
 
 Keep the runtime image free of build toolchains: anything that only produces an
 artifact belongs in a builder stage. The runtime stage copies compiled artifacts
@@ -47,8 +45,9 @@ exec env supervisord -n -c /opt/app/supervisord.conf
   config, copies `config/supervisord.conf`, appends the cron program, exports
   `cron.env`, writes AWS config, and appends the supervised program blocks for
   each enabled runtime.
-- **`app_entrypoint.sh`** is the **fork's override point** — it is shipped as
-  an empty stub and is where a derived app adds its own startup logic.
+- **`app_entrypoint.sh`** is the **fork's override point** — here it runs
+  `backup_db.sh time`, keeps the base `app`/`cron` supervisor blocks, and adds
+  the `gobin` program for `/opt/app/event-processor`.
 
 The same split applies to the build-time setup scripts:
 
@@ -68,15 +67,12 @@ changes can be merged without conflict.
 | Flag | Program | Command |
 |---|---|---|
 | `NO_PYTHON_APP` (unset) | `app` | `uv run --frozen --no-sync app` |
-| `USE_GO_APP=true` (image default) | `gobin` | `/opt/app/event-processor` |
-| `USE_GO_APP=false` (legacy) | `japp` | `java -jar app.jar` (jar not shipped in this image) |
 | `NO_CRON` (unset) | `cron` | `/usr/sbin/cron -f -L 4` |
+| (always added by `app_entrypoint.sh`) | `gobin` | `/opt/app/event-processor` |
 
-`app_entrypoint.sh` normalizes `USE_GO_APP`, removes any base-generated
-`japp`/`gapp` program section, and appends exactly one of `japp` or `gobin`.
-The image sets `USE_GO_APP=true` because the `python-golang` base has no Java
-toolchain or jar. The base image also carries demo Rust programs
-(`RUN_RUST_APP`), which event-processor does not use.
+`app_entrypoint.sh` prunes any other dynamic programs a generic base image may
+have appended, keeping only the Python `app` and `cron` blocks, then appends
+`gobin`. The base image's demo programs are not used.
 
 Each program block sets `priority`, `directory=/opt/app/`, `user=app`,
 `autorestart=unexpected`, `stopwaitsecs=30`, and routes stdout/stderr to
@@ -102,11 +98,9 @@ template stays runnable with zero external dependencies.
 
 ## 5. Toolchain installation
 
-The `python-golang` base variant supplies Python (`uv`), Rust and Go; the runtime
-image has no Java or Maven toolchain. Legacy Java setup files remain in the repo
-but are not invoked by the Dockerfile. Keep installers in their dedicated
-`*_setup.sh` scripts (and in the base image variants) rather than inlining them
-in the Dockerfile.
+The `python-golang` base variant supplies Python (`uv`) and Go. Keep installers
+in their dedicated `*_setup.sh` scripts (and in the base image variants) rather
+than inlining them in the Dockerfile.
 
 ## 6. Cron orchestration
 
@@ -128,7 +122,6 @@ in the Dockerfile.
   `autorestart=unexpected`.
 - The Python app handles signals via `SignalHandler` + `thread_nanny` and
   tears down ZMQ sockets in `die()`/`zmq_term()` (see `coding.md`).
-- The Java app registers a JVM shutdown hook that flushes OTEL (`otel.close()`).
 - The Go app uses `signal.NotifyContext(SIGINT, SIGTERM)` with `errgroup`-owned
   HTTP health (`8085`), metrics (`9400`), gRPC (`50051`), RabbitMQ consumer,
   Ring discovery watcher and FD metrics; it shuts HTTP servers down, drains

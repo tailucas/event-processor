@@ -89,7 +89,6 @@ jobs:
             BASE_TAG=${{ env.BASE_TAG }}
             LANG=en_ZA.UTF-8
             LANGUAGE=en_ZA
-            GITHUB_ACTIONS=true
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
             ${{ env.IMAGE }}:latest

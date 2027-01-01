@@ -111,7 +111,7 @@ func run() error {
 	}
 	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
-	// Resolve PagerDuty at startup, mirroring Java EventProcessor.main
+	// Resolve PagerDuty at startup
 	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
 		if _, err := pagerDuty.Resolve(context.Background(), appName); err != nil {
 			slog.Error("Cannot update PagerDuty", "err", err)

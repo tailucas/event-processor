@@ -2,7 +2,7 @@ package device
 
 import "testing"
 
-func TestDeviceStateJavaParity(t *testing.T) {
+func TestDeviceStateBehavior(t *testing.T) {
 	ds := NewDeviceState()
 	ds.RecordRing(&Ring{ /* status */ MqttTopic: "", DeviceId: "device-1", ComponentName: "alarm", ComponentId: "location", State: "online", UpdateType: "status"})
 	// Set topic properly

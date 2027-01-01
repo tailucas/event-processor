@@ -1,12 +1,11 @@
 # Keep the build context small. data/ holds the live SQLite database and must
-# never be uploaded to a CI runner; target/ is the Maven output and is rebuilt.
+# never be uploaded to a CI runner.
 .git
 .github
 .opencode
 .devcontainer
 .venv
 data
-target
 __pycache__
 *.py[cod]
 .mypy_cache
@@ -15,7 +14,6 @@ __pycache__
 .vscode
 tests
 tests.log
-*.versionsBackup
 # never ship local credentials into a build context
 .env
 *.db

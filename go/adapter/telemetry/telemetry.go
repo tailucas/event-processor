@@ -221,7 +221,7 @@ var (
 	postFailures     metric.Int64Counter
 )
 
-// RecordDeviceConfigPostFailure increments the Java-parity OTel counter
+// RecordDeviceConfigPostFailure increments the OTel counter
 // device_config.post.failures with the failure reason.
 func RecordDeviceConfigPostFailure(ctx context.Context, reason string) {
 	postFailuresOnce.Do(func() {

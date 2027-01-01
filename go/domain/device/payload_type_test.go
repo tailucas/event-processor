@@ -20,7 +20,7 @@ func TestDetectPayloadType(t *testing.T) {
 	}
 }
 
-func TestDetectPayloadTypeJavaCases(t *testing.T) {
+func TestDetectPayloadTypeEdgeCases(t *testing.T) {
 	snapshot := []byte{0xFF, 0xD8, 0xFF, 0xFE, 0x00, 0x10, 'L', 'a', 'v', 'c', '6', '1', '.', '1', '9', '.', '1', '0', '1', 0x00}
 	if got := DetectPayloadType(snapshot); got != "image/jpeg" {
 		t.Fatalf("snapshot=%s", got)

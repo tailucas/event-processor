@@ -85,9 +85,6 @@ func (d *Device) GetDeviceType() string {
 	if d.DeviceType != "" {
 		return d.DeviceType
 	}
-	legacyType := d.GetType().String()
-	// Java logs warning; keep parity-ish
-	_ = legacyType
 	t := d.GetType()
 	if t == TypeBase {
 		return "base"

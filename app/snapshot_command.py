@@ -2,10 +2,11 @@
 
 Resolving which camera an operator named, and describing what happened, are pure
 functions so they are unit tested without booting the application (see
-``tests/test_snapshot_command.py``). The transport — the Java event processor's
-``POST /snapshot`` — and the Telegram plumbing live in ``app/__main__.py``.
+``tests/test_snapshot_command.py``). The transport — the Go event processor's
+``RequestSnapshot`` gRPC call — and the Telegram plumbing live in
+``app/__main__.py``.
 
-Only Ring devices are selectable today: ``GET /devices`` reports them with
+Only Ring devices are selectable today: ``GetDevices`` reports them with
 ``component == "camera"``. Widening this to every camera type is a change to
 :func:`is_camera` alone; the command, the delivery window
 (:mod:`app.snapshot_window`) and the image filter are already camera-agnostic.

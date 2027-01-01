@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestSnapshotRequestsJava(t *testing.T) {
+func TestSnapshotRequests(t *testing.T) {
 	ClearSnapshotRequests()
 	ctx := context.Background()
 	RememberSnapshot("cam-1", ctx)
