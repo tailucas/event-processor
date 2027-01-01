@@ -11,7 +11,9 @@ type mockHaProvider struct {
 }
 
 func (m *mockHaProvider) GetHaConfig(deviceID string) *config.HAConfig { return m.cfg }
-func (m *mockHaProvider) FetchMeterConfig(deviceKey string) (*config.MeterConfig, error) { return nil, nil }
+func (m *mockHaProvider) FetchMeterConfig(deviceKey string) (*config.MeterConfig, error) {
+	return nil, nil
+}
 
 func haConfigWithIds(name string, ids []string) *config.HAConfig {
 	return &config.HAConfig{Device: &config.HAConfigDevice{IDs: ids, Name: name, Mf: "Ring", Mdl: "Alarm"}}

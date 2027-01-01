@@ -76,7 +76,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			}
 			ring.ReportEvent()
 			e := &ev.Event{
-				Conn:           rabbitConn,
+				Conn: rabbitConn,
 				ChannelFactory: func() (ev.TriggerPublisher, error) {
 					return rabbitConn.Channel()
 				},

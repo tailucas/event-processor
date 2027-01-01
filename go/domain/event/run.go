@@ -20,13 +20,13 @@ import (
 )
 
 var (
-	triggerLatchHistory     = dev.NewTriggerHistory()
-	triggerMultiHistory     = dev.NewTriggerHistory()
-	triggerOutputHistory    = dev.NewTriggerHistory()
-	recentEscalations       = make(map[string]string)
-	recentEscalationsMu     sync.Mutex
-	unconfiguredDeviceKeys  = make(map[string]bool)
-	unconfiguredMu          sync.Mutex
+	triggerLatchHistory    = dev.NewTriggerHistory()
+	triggerMultiHistory    = dev.NewTriggerHistory()
+	triggerOutputHistory   = dev.NewTriggerHistory()
+	recentEscalations      = make(map[string]string)
+	recentEscalationsMu    sync.Mutex
+	unconfiguredDeviceKeys = make(map[string]bool)
+	unconfiguredMu         sync.Mutex
 )
 
 // ClearEventState resets process-global event state (tests).

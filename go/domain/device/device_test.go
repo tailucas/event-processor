@@ -55,7 +55,10 @@ func TestDeviceTypeLegacyFallback(t *testing.T) {
 }
 
 func TestTypeEnumMappings(t *testing.T) {
-	cases := []struct{ in string; want Type }{
+	cases := []struct {
+		in   string
+		want Type
+	}{
 		{"", TypeBase},
 		{"camera", TypeCamera},
 		{"contact", TypeContact},

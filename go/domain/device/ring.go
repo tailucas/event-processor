@@ -14,6 +14,7 @@ type DeviceConfigProvider interface {
 	GetHaConfig(deviceID string) *config.HAConfig
 	FetchMeterConfig(deviceKey string) (*config.MeterConfig, error)
 }
+
 var RingDeviceConfig DeviceConfigProvider
 var RingDeviceState *DeviceState
 
@@ -97,7 +98,9 @@ var ringNonTriggerStates = map[string]bool{
 
 func (r *Ring) SetMqttTopic(topic string, payload ...string) error {
 	p := ""
-	if len(payload) > 0 { p = payload[0] }
+	if len(payload) > 0 {
+		p = payload[0]
+	}
 	return r.SetMqttTopicWithPayload(topic, p)
 }
 
@@ -276,7 +279,7 @@ func (r *Ring) GetTriggerStateDescription() string {
 }
 func (r *Ring) GetType() Type  { return TypeBase }
 func (r *Ring) IsActive() bool { return false }
-func (r *Ring) IsInput() bool { return true }
+func (r *Ring) IsInput() bool  { return true }
 func (r *Ring) IsOutput() bool { return false }
 func (r *Ring) IsHeartbeat() bool {
 	switch r.UpdateType {
@@ -479,10 +482,12 @@ func (r *Ring) IsOperationalEvent() bool {
 }
 
 func (r *Ring) GetMqttTopic() string { return r.MqttTopic }
-func (r *Ring) GetState() string { return r.State }
+func (r *Ring) GetState() string     { return r.State }
 
 func (r *Ring) GetImage() []byte {
-	if r.Image == nil { return nil }
+	if r.Image == nil {
+		return nil
+	}
 	cp := make([]byte, len(r.Image))
 	copy(cp, r.Image)
 	return cp
@@ -491,7 +496,7 @@ func (r *Ring) String() string {
 	return "Ring [acStatus=" + r.AcStatus + ", state=" + r.State + ", updateType=" + r.UpdateType + ", updateSubject=" + r.UpdateSubject + ", deviceId=" + r.DeviceId + ", mqttTopic=" + r.MqttTopic + ", haConfig=" + fmt.Sprint(r.HAConfig) + ", triggerStateDescription=" + r.TriggerStateDescription + "]"
 }
 func (r *Ring) GetBatteryLevel() *int { return r.BatteryLevel }
-func (r *Ring) GetBatteryLife() *int { return r.BatteryLife }
+func (r *Ring) GetBatteryLife() *int  { return r.BatteryLife }
 
 func capitalizeSubject(s string) string {
 	parts := strings.Fields(strings.ReplaceAll(s, "_", " "))

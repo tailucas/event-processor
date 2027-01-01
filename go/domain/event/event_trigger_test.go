@@ -30,11 +30,11 @@ func (f *fakePublisher) Close() error { return nil }
 func cameraOutput() *cfg.OutputConfig {
 	enabled := true
 	return &cfg.OutputConfig{
-		DeviceKey:      "Pool Camera",
-		DeviceType:     "Camera",
-		DeviceLabel:    "Pool Camera",
-		TriggerTopic:   "event.trigger.snapshot",
-		DeviceEnabled:  &enabled,
+		DeviceKey:     "Pool Camera",
+		DeviceType:    "Camera",
+		DeviceLabel:   "Pool Camera",
+		TriggerTopic:  "event.trigger.snapshot",
+		DeviceEnabled: &enabled,
 	}
 }
 

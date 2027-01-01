@@ -169,10 +169,16 @@ func (d *Device) GetTriggerStateDescription() string {
 	return d.TriggerStateDescription
 }
 
-func (d *Device) lastTriggered() time.Time { panic("UnsupportedOperationException: Missing override on 'lastTriggered'") }
-func (d *Device) triggerGroup() []*Device { panic("UnsupportedOperationException: Missing override on 'triggerGroup'") }
+func (d *Device) lastTriggered() time.Time {
+	panic("UnsupportedOperationException: Missing override on 'lastTriggered'")
+}
+func (d *Device) triggerGroup() []*Device {
+	panic("UnsupportedOperationException: Missing override on 'triggerGroup'")
+}
 func (d *Device) GetImage() []byte {
-	if d.Image == nil { return nil }
+	if d.Image == nil {
+		return nil
+	}
 	cp := make([]byte, len(d.Image))
 	copy(cp, d.Image)
 	return cp
@@ -198,5 +204,5 @@ func (d *Device) String() string {
 	return "Device [device_key=" + d.GetDeviceKey() + ", device_id=" + d.DeviceID + ", device_label=" + d.DeviceLabel + ", location=" + d.Location + "]"
 }
 
-func (d *Device) IsInput() bool { return true }
+func (d *Device) IsInput() bool  { return true }
 func (d *Device) IsOutput() bool { return false }

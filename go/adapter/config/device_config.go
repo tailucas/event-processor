@@ -95,14 +95,20 @@ func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
 }
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
-	body, err := d.cachedGet(path, deviceKey)
+	body, status, err := d.cachedGet(path, deviceKey)
 	if err != nil {
 		return err
+	}
+	if status/100 != 2 {
+		return nil
+	}
+	if len(body) == 0 {
+		return nil
 	}
 	return json.Unmarshal(body, v)
 }
 
-func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, error) {
+func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, int, error) {
 	if d.configCache == nil {
 		d.configCache = make(map[string]cacheEntry)
 	}
@@ -110,21 +116,21 @@ func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, error) {
 	if e, ok := d.configCache[cacheKey]; ok {
 		if time.Since(e.at) <= time.Hour {
 			if b, ok := e.data.([]byte); ok {
-				return b, nil
+				return b, 200, nil
 			}
 		}
 	}
 	resp, err := d.HTTPClient.Get(d.url(path, deviceKey))
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, string(body))
+		return body, resp.StatusCode, nil
 	}
 	d.configCache[cacheKey] = cacheEntry{at: time.Now(), data: body}
-	return body, nil
+	return body, resp.StatusCode, nil
 }
 
 func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {

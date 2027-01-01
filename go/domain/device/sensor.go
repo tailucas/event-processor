@@ -23,9 +23,13 @@ func (s *Sensor) IsActive() bool {
 }
 func (s *Sensor) WouldTriggerOutput(ic *config.InputConfig) bool {
 	sv := 0.0
-	if s.SampleValue != nil { sv = *s.SampleValue }
+	if s.SampleValue != nil {
+		sv = *s.SampleValue
+	}
 	nv := 0
-	if s.NormalValue != nil { nv = *s.NormalValue }
+	if s.NormalValue != nil {
+		nv = *s.NormalValue
+	}
 	s.TriggerStateDescription = fmt.Sprintf("%s sample value %v outside normal value %d", s.InputLabel, sv, nv)
 	return s.IsActive()
 }
@@ -41,4 +45,3 @@ func (s *Sensor) UpdateFrom(common *Device) {
 	s.Type = common.Type
 	s.MessageType = common.MessageType
 }
-

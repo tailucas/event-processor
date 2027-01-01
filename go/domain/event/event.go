@@ -111,10 +111,10 @@ func (s mapSetter) Keys() []string {
 type Event struct {
 	Conn           *amqp.Connection
 	ChannelFactory func() (TriggerPublisher, error)
-	Source       string
-	Device       device.Generic
-	DeviceUpdate string
-	InitTime     int64
-	Traceparent  string
-	Baggage      string
+	Source         string
+	Device         device.Generic
+	DeviceUpdate   string
+	InitTime       int64
+	Traceparent    string
+	Baggage        string
 }

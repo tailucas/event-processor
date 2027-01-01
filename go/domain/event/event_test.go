@@ -6,7 +6,6 @@ import (
 	"net/http/httptest"
 	"testing"
 
-
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	config "github.com/tailucas/event-processor/domain/config"
 	dev "github.com/tailucas/event-processor/domain/device"
@@ -20,20 +19,20 @@ type fakeGeneric struct {
 	state string
 }
 
-func (f *fakeGeneric) GetDeviceKey() string              { return f.key }
-func (f *fakeGeneric) GetDeviceLabel() string            { return f.label }
-func (f *fakeGeneric) GetDeviceType() string            { return f.dtype }
-func (f *fakeGeneric) GetMessageType() string           { return f.msg }
-func (f *fakeGeneric) GetGroupName() string            { return "Device" }
-func (f *fakeGeneric) GetLocation() string             { return "" }
-func (f *fakeGeneric) GetTriggerStateDescription() string { return "unspecified" }
-func (f *fakeGeneric) IsHeartbeat() bool                { return f.msg == "heartbeat" }
+func (f *fakeGeneric) GetDeviceKey() string                           { return f.key }
+func (f *fakeGeneric) GetDeviceLabel() string                         { return f.label }
+func (f *fakeGeneric) GetDeviceType() string                          { return f.dtype }
+func (f *fakeGeneric) GetMessageType() string                         { return f.msg }
+func (f *fakeGeneric) GetGroupName() string                           { return "Device" }
+func (f *fakeGeneric) GetLocation() string                            { return "" }
+func (f *fakeGeneric) GetTriggerStateDescription() string             { return "unspecified" }
+func (f *fakeGeneric) IsHeartbeat() bool                              { return f.msg == "heartbeat" }
 func (f *fakeGeneric) WouldTriggerOutput(ic *config.InputConfig) bool { return false }
-func (f *fakeGeneric) GetType() dev.Type               { return dev.TypeBase }
-func (f *fakeGeneric) IsActive() bool                  { return false }
-func (f *fakeGeneric) CarriesEvent() bool              { return false }
-func (f *fakeGeneric) IsInput() bool                  { return true }
-func (f *fakeGeneric) IsOutput() bool                 { return false }
+func (f *fakeGeneric) GetType() dev.Type                              { return dev.TypeBase }
+func (f *fakeGeneric) IsActive() bool                                 { return false }
+func (f *fakeGeneric) CarriesEvent() bool                             { return false }
+func (f *fakeGeneric) IsInput() bool                                  { return true }
+func (f *fakeGeneric) IsOutput() bool                                 { return false }
 
 func TestEventMissingDeviceIsNoOp(t *testing.T) {
 	ClearEventState()
