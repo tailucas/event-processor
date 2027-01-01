@@ -128,7 +128,8 @@ func main() {
 	}
 	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
 	if mqttClient != nil {
-		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m))
+		rd := dev.NewRingDiscovery()
+	_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd))
 	}
 
 	srv := grpc.NewServer()

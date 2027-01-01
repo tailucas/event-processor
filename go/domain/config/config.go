@@ -59,9 +59,10 @@ type HAConfig struct {
 }
 
 type HAConfigDevice struct {
-	Name string `json:"name"`
-	Mf   string `json:"mf"`
-	Mdl  string `json:"mdl"`
+	IDs  []string `json:"ids"`
+	Name string   `json:"name"`
+	Mf   string   `json:"mf"`
+	Mdl  string   `json:"mdl"`
 }
 
 // UpdateMeterConfig normalizes and returns normalized register value.
@@ -106,4 +107,9 @@ func (o *OutputConfig) IsDeviceEnabled() bool {
 		return false
 	}
 	return *o.DeviceEnabled
+}
+
+func (h *HAConfig) DeviceIDs() []string {
+	if h.Device.IDs == nil { return nil }
+	return h.Device.IDs
 }

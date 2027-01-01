@@ -13,16 +13,18 @@ import (
 )
 
 type DeviceConfig struct {
-	HTTPClient *http.Client
-	Host       string
-	Port       string
+	HTTPClient   *http.Client
+	Host         string
+	Port         string
+	haConfigCache map[string]cfg.HAConfig
 }
 
 func New(host, port string) *DeviceConfig {
 	return &DeviceConfig{
-		HTTPClient: &http.Client{Timeout: 2 * time.Second},
-		Host:       host,
-		Port:       port,
+		HTTPClient:    &http.Client{Timeout: 2 * time.Second},
+		Host:          host,
+		Port:          port,
+		haConfigCache: make(map[string]cfg.HAConfig),
 	}
 }
 
@@ -60,6 +62,19 @@ func (d *DeviceConfig) FetchOutputDeviceConfig(deviceKey string) (*cfg.OutputCon
 		return nil, fmt.Errorf("device key mismatch")
 	}
 	return &out[0], nil
+}
+
+func (d *DeviceConfig) PutHaConfig(ha cfg.HAConfig) {
+	for _, id := range ha.Device.IDs {
+		d.haConfigCache[id] = ha
+	}
+}
+func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
+	if v, ok := d.haConfigCache[deviceID]; ok {
+		cp := v
+		return &cp
+	}
+	return nil
 }
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {

@@ -23,9 +23,9 @@ func New(broker string, clientID string) (*Client, error) {
 	return &Client{inner: c}, nil
 }
 
-func (c *Client) Subscribe(topic string, cb func(topic string, payload []byte)) error {
+func (c *Client) Subscribe(topic string, cb func(topic string, payload []byte, retained bool)) error {
 	token := c.inner.Subscribe(topic, 0, func(_ mqtt.Client, m mqtt.Message) {
-		cb(m.Topic(), m.Payload())
+		cb(m.Topic(), m.Payload(), m.Retained())
 	})
 	token.Wait()
 	return token.Error()
