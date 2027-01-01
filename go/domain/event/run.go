@@ -84,6 +84,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		v := float64(nowMs - e.InitTime)
 		m.PostMetric("event_queue_time", &v, nil)
 	}
+	recordEventQueueTime(float64(nowMs-e.InitTime) / 1000.0)
 	defer func() {
 		if r := recover(); r != nil {
 			if m := metrics.GetInstance(); m != nil {
@@ -197,7 +198,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 			m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
 		}
 		sentry.CaptureException(err)
-		slog.Warn("Cannot fetch input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source, "err", err)
+		slog.WarnContext(eventCtx, "Cannot fetch input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source, "err", err)
 		return
 	}
 	if deviceConfig == nil {
@@ -206,9 +207,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		unconfiguredDeviceKeys[deviceKey] = true
 		unconfiguredMu.Unlock()
 		if first {
-			slog.Warn("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+			slog.WarnContext(eventCtx, "Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
 		} else {
-			slog.Debug("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+			slog.DebugContext(eventCtx, "Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
 		}
 		sentry.CaptureMessage("Device has no input configuration")
 		return
@@ -279,13 +280,13 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if err != nil || linkedOutputs == nil || len(linkedOutputs) == 0 {
 		// An active input with no linked output is a normal configuration (for
 		// example a sensor that only feeds Home Assistant), not a warning.
-		slog.Debug("No output links found for active device", "device_description", deviceDesc)
+		slog.DebugContext(eventCtx, "No output links found for active device", "device_description", deviceDesc)
 		if err != nil {
 			sentry.CaptureException(err)
 		}
 		return
 	}
-	slog.Info("Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))
+	slog.InfoContext(eventCtx, "Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))
 
 	// publish to each output
 	if e.ChannelFactory != nil || e.Conn != nil {
@@ -374,7 +375,8 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				sentry.CaptureException(err)
 			} else {
 				triggerOutputHistory.Triggered(output.DeviceKey)
-				slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
+				recordEventTriggered(outputCtx, output.DeviceType, output.GetDeviceLabel(), routingKey)
+				slog.InfoContext(outputCtx, "Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
 				if m := metrics.GetInstance(); m != nil {
 					outTags := map[string]string{"output_type": output.DeviceType, "output_label": output.DeviceLabel}
 					for k, v := range metricTags {

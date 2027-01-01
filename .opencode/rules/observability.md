@@ -199,9 +199,10 @@ and `src/main/java/tailucas/app/` (Java) are the canonical examples.
   publish. Keep error paths attached to the active span and Sentry.
 - Prometheus metrics live in `go/adapter/metrics/metrics.go` and are exposed on
   `metrics.port` (default 9400).
-- Go logs go to container stdout; Grafana Loki currently receives the Python
-  stack's OTLP logs directly, so inspect `docker logs` for Go records in addition
-  to Loki while checking the live stack.
+- Go logs are bridged from `log/slog` to OTLP logs and still mirrored to stderr.
+  Custom OTel metrics are `event.queue_time`, `event.triggered` and
+  `device_config.post.failures`. When checking the live stack, inspect both
+  OTLP/Loki/show-and-tail and `docker logs` for Go records.
 - `go test -race ./...` and `go vet ./...` are part of the verification gate.
 
 ## 4. Verification Pattern

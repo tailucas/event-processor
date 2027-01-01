@@ -22,6 +22,7 @@ trap cleanup EXIT
 
 env -i PATH="$PATH" HOME="${HOME:-/tmp}" \
   APP_NAME="event-processor-test" \
+  OTEL_SDK_DISABLED="true" \
   DEVICE_NAME="test-device" \
   CONFIG_HOST="127.0.0.1" \
   CONFIG_HOST_PORT="8095" \

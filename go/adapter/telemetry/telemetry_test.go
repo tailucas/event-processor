@@ -2,7 +2,13 @@ package telemetry
 
 import (
 	"context"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"sync"
 	"testing"
+	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
@@ -25,5 +31,56 @@ func TestExtractParent(t *testing.T) {
 	}
 	if ExtractParent(ctx, nil) != ctx {
 		t.Fatal("nil")
+	}
+}
+
+func TestInitExportsLogsMetricsAndTraces(t *testing.T) {
+	var mu sync.Mutex
+	seen := map[string]int{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		seen[r.URL.Path] += len(body)
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	t.Setenv("OTEL_EXPORTER_OTLP_ENDPOINT", ts.URL)
+	t.Setenv("OTEL_EXPORTER_OTLP_PROTOCOL", "http/protobuf")
+	t.Setenv("OTEL_METRIC_EXPORT_INTERVAL", "50")
+	t.Setenv("OTEL_SERVICE_NAME", "")
+	t.Setenv("DEVICE_NAME", "test-device")
+	oldLogger := slog.Default()
+	defer slog.SetDefault(oldLogger)
+
+	shutdown, err := Init(context.Background(), "test-service")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, span := otel.Tracer("test-service").Start(context.Background(), "test-span")
+	slog.InfoContext(ctx, "hello otlp", "key", "value")
+	meter := otel.Meter("test-service")
+	counter, err := meter.Int64Counter("test.counter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	counter.Add(ctx, 1)
+	histogram, err := meter.Float64Histogram("test.histogram")
+	if err != nil {
+		t.Fatal(err)
+	}
+	histogram.Record(ctx, 1.5)
+	span.End()
+	time.Sleep(150 * time.Millisecond)
+	if err := shutdown(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	for _, path := range []string{"/v1/traces", "/v1/logs", "/v1/metrics"} {
+		if seen[path] == 0 {
+			t.Fatalf("no payload received for %s: %v", path, seen)
+		}
 	}
 }

@@ -2,6 +2,7 @@ package configadapter
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/tailucas/event-processor/adapter/telemetry"
 	cfg "github.com/tailucas/event-processor/domain/config"
 )
 
@@ -241,9 +243,13 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
 		if resp.StatusCode/100 != 2 {
+			telemetry.RecordDeviceConfigPostFailure(context.Background(), "http_status")
 			return fmt.Errorf("config server device_info returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
 		}
 		return nil
+	}
+	if lastErr != nil {
+		telemetry.RecordDeviceConfigPostFailure(context.Background(), "io")
 	}
 	return lastErr
 }
