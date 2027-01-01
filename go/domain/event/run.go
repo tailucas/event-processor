@@ -115,7 +115,15 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		return
 	}
 	deviceConfig, err := dc.FetchInputDeviceConfig(deviceKey)
-	if err != nil || deviceConfig == nil {
+	if err != nil {
+		if m := metrics.Default; m != nil {
+			m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
+		}
+		sentry.CaptureException(err)
+		slog.Warn("Cannot fetch input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source, "err", err)
+		return
+	}
+	if deviceConfig == nil {
 		unconfiguredMu.Lock()
 		first := !unconfiguredDeviceKeys[deviceKey]
 		unconfiguredDeviceKeys[deviceKey] = true
