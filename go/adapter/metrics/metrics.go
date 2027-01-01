@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"strings"
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -32,9 +33,9 @@ func New(appName, deviceName string) *Metrics {
 func (m *Metrics) Registry() *prometheus.Registry { return m.registry }
 
 func (m *Metrics) tags(tags map[string]string) prometheus.Labels {
-	l := prometheus.Labels{"application": m.appName, "device": m.deviceName}
+	l := prometheus.Labels{"application": sanitizeLabel(m.appName), "device": sanitizeLabel(m.deviceName)}
 	for k, v := range tags {
-		l[k] = v
+		l[sanitizeLabel(k)] = sanitizeLabel(v)
 	}
 	return l
 }
@@ -84,4 +85,23 @@ func (m *Metrics) PostFD(open, max float64) {
 		v := max
 		m.PostMetric("process_max_file_descriptors", &v, nil)
 	}
+}
+
+func sanitizeLabel(v string) string {
+	if v == "" {
+		return "unknown"
+	}
+	var b strings.Builder
+	for _, r := range v {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+		} else {
+			b.WriteByte('_')
+		}
+	}
+	out := b.String()
+	if out == "" {
+		return "unknown"
+	}
+	return out
 }
