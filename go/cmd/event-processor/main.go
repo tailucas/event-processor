@@ -221,6 +221,13 @@ func main() {
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 	<-sigCh
 	log.Printf("Shutting down")
+	if mqttClient != nil {
+		mqttClient.Disconnect()
+	}
+	if rabbitConn != nil {
+		_ = rabbitConn.Close()
+	}
+	srv.GracefulStop()
 	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
 		severity := "info"
 		_, _ = pagerDuty.Trigger(context.Background(), appName, appName+" shutdown", deviceName, severity)
