@@ -14,6 +14,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 
 	cfg "github.com/tailucas/event-processor/domain/config"
+	device "github.com/tailucas/event-processor/domain/device"
 )
 
 var (
@@ -102,4 +103,15 @@ func (s mapSetter) Keys() []string {
 		keys = append(keys, k)
 	}
 	return keys
+}
+
+// Event represents a queued event.
+type Event struct {
+	Conn             *amqp.Connection
+	Source           string
+	Device           *device.Device
+	DeviceUpdate     string
+	InitTime         int64
+	Traceparent      string
+	Baggage          string
 }
