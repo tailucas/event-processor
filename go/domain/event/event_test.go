@@ -1,11 +1,11 @@
 package event
 
 import (
-	"time"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	config "github.com/tailucas/event-processor/domain/config"
@@ -125,6 +125,6 @@ func testConfig(ts *httptest.Server) *configadapter.DeviceConfig {
 	return dc
 }
 
-func (f *fakeGeneric) GetConfig() interface{} { return nil }
-func (f *fakeGeneric) LastTriggered() time.Time { return time.Time{} }
+func (f *fakeGeneric) GetConfig() interface{}      { return nil }
+func (f *fakeGeneric) LastTriggered() time.Time    { return time.Time{} }
 func (f *fakeGeneric) TriggerGroup() []*dev.Device { return nil }

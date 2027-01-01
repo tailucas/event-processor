@@ -51,8 +51,9 @@ COPY --chown=app:app config/app.conf ./config/app.conf
 COPY --chown=app:app static ./static
 COPY --chown=app:app templates ./templates
 COPY --chown=app:app app_entrypoint.sh .
-ENV RUN_JAVA_APP=false
-ENV RUN_GO_BINARY=true
+ENV USE_GO_APP=false
+ENV RUN_JAVA_APP=true
+ENV RUN_GO_BINARY=false
 # example HTTP backend
 # EXPOSE 8080
 # gRPC interface

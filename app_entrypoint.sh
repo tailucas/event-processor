@@ -15,12 +15,47 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.httpclient.keepalive.time
 # Refresh local SQLite
 /opt/app/backup_db.sh time
 
+# Select the backend implementation. USE_GO_APP defaults to false so the existing
+# Java application continues to run unless the operator opts into the Go port.
+if [ "${USE_GO_APP:-false}" == "true" ]; then
+  export RUN_JAVA_APP=false
+  export RUN_GO_BINARY=true
+else
+  export RUN_JAVA_APP=true
+  export RUN_GO_BINARY=false
+fi
 
-# optional Go application (replaces the Java event processor)
-if [ "${RUN_GO_BINARY:-}" == "true" ]; then
+# The base entrypoint may already have added a Java program from RUN_JAVA_APP.
+# Rebuild the choice here so switching USE_GO_APP cannot leave both programs or
+# neither program configured.
+awk '
+  /^\[program:japp\]$/ { skip=1; next }
+  skip && /^$/ { skip=0; next }
+  skip { next }
+  { print }
+' /opt/app/supervisord.conf > /opt/app/supervisord.conf.new
+mv /opt/app/supervisord.conf.new /opt/app/supervisord.conf
+
+if [ "${USE_GO_APP:-false}" == "true" ]; then
   cat << EOF >> /opt/app/supervisord.conf
 [program:gobin]
 command=/opt/app/event-processor
+directory=/opt/app/
+user=app
+autorestart=unexpected
+stopwaitsecs=30
+stdout_events_enabled=true
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_events_enabled=true
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+redirect_stderr=false
+EOF
+else
+  cat << EOF >> /opt/app/supervisord.conf
+[program:japp]
+command=java -jar app.jar
 directory=/opt/app/
 user=app
 autorestart=unexpected

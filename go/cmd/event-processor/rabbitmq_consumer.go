@@ -3,8 +3,8 @@ package main
 import (
 	"fmt"
 
-	"github.com/tailucas/event-processor/adapter/metrics"
 	"github.com/getsentry/sentry-go"
+	"github.com/tailucas/event-processor/adapter/metrics"
 	"log/slog"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -45,7 +45,9 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 		for d := range msgs {
 			defer func() {
 				if r := recover(); r != nil {
-					if m != nil { m.PostMetric("error", nil, map[string]string{"class": "RabbitMq", "exception": fmt.Sprint(r)}) }
+					if m != nil {
+						m.PostMetric("error", nil, map[string]string{"class": "RabbitMq", "exception": fmt.Sprint(r)})
+					}
 					sentry.CaptureException(fmt.Errorf("panic: %v", r))
 					slog.Error("RabbitMQ consumer panic", "err", r)
 				}

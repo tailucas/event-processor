@@ -1,9 +1,9 @@
 package main
 
 import (
-	"github.com/getsentry/sentry-go"
 	"encoding/json"
 	"fmt"
+	"github.com/getsentry/sentry-go"
 	cfg "github.com/tailucas/event-processor/domain/config"
 	"log/slog"
 	"strings"
@@ -21,7 +21,9 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 	return func(topic string, payload []byte, retained bool) {
 		defer func() {
 			if r := recover(); r != nil {
-				if m != nil { m.PostMetric("error", nil, map[string]string{"class": "Mqtt", "exception": fmt.Sprint(r)}) }
+				if m != nil {
+					m.PostMetric("error", nil, map[string]string{"class": "Mqtt", "exception": fmt.Sprint(r)})
+				}
 				sentry.CaptureException(fmt.Errorf("panic: %v", r))
 				slog.Error("Mqtt handler panic", "topic", topic, "panic", r)
 			}

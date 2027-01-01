@@ -20,7 +20,7 @@ import (
 	"github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
 	dev "github.com/tailucas/event-processor/domain/device"
- )
+)
 
 type textMapCarrier map[string]string
 
@@ -28,7 +28,9 @@ func (c textMapCarrier) Get(key string) string { return c[key] }
 func (c textMapCarrier) Set(key, value string) { c[key] = value }
 func (c textMapCarrier) Keys() []string {
 	keys := make([]string, 0, len(c))
-	for k := range c { keys = append(keys, k) }
+	for k := range c {
+		keys = append(keys, k)
+	}
 	return keys
 }
 

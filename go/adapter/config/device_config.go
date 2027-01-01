@@ -84,7 +84,9 @@ func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 }
 
 func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
-	if d.configCache == nil { return }
+	if d.configCache == nil {
+		return
+	}
 	keysToRemove := make([]string, 0)
 	for k, v := range d.configCache {
 		if len(k) >= len(deviceKey) && k[:len(deviceKey)] == deviceKey {
@@ -99,7 +101,6 @@ func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
 		delete(d.configCache, k)
 	}
 }
-
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 	body, status, err := d.cachedGet(path, deviceKey)

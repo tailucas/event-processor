@@ -522,5 +522,9 @@ func capitalizeSubject(s string) string {
 	return strings.Join(parts, " ")
 }
 
-func (r *Ring) LastTriggered() time.Time { panic("UnsupportedOperationException: Unimplemented method 'lastTriggered'") }
-func (r *Ring) TriggerGroup() []*Device { panic("UnsupportedOperationException: Unimplemented method 'triggerGroup'") }
+func (r *Ring) LastTriggered() time.Time {
+	panic("UnsupportedOperationException: Unimplemented method 'lastTriggered'")
+}
+func (r *Ring) TriggerGroup() []*Device {
+	panic("UnsupportedOperationException: Unimplemented method 'triggerGroup'")
+}

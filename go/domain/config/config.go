@@ -285,9 +285,26 @@ func intPtrStr(v *int) string {
 }
 
 func (d *HAConfigDevice) GetIds() []string {
-	if d == nil { return nil }
+	if d == nil {
+		return nil
+	}
 	return d.IDs
 }
-func (d *HAConfigDevice) GetName() string { if d == nil { return "" }; return d.Name }
-func (d *HAConfigDevice) GetMf() string { if d == nil { return "" }; return d.Mf }
-func (d *HAConfigDevice) GetMdl() string { if d == nil { return "" }; return d.Mdl }
+func (d *HAConfigDevice) GetName() string {
+	if d == nil {
+		return ""
+	}
+	return d.Name
+}
+func (d *HAConfigDevice) GetMf() string {
+	if d == nil {
+		return ""
+	}
+	return d.Mf
+}
+func (d *HAConfigDevice) GetMdl() string {
+	if d == nil {
+		return ""
+	}
+	return d.Mdl
+}
