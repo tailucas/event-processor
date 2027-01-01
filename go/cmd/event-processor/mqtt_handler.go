@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"encoding/json"
 	cfg "github.com/tailucas/event-processor/domain/config"
 	"log/slog"
@@ -38,6 +39,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			return
 		}
 		if len(topic) >= 5 && topic[:5] == "ring/" {
+			slog.Debug("Ring payload", "topic", topic, "payload", payloadForLog(payload))
 			rd.MarkRingInformation(topic, retained)
 			var raw map[string]interface{}
 			traceparent := ""
@@ -156,4 +158,20 @@ func capitalize(s string) string {
 		return s
 	}
 	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+func payloadForLog(payload []byte) string {
+	if payload == nil {
+		return "<nil>"
+	}
+	if len(payload) > 256 {
+		return fmt.Sprintf("<%s, %d bytes>", dev.DetectPayloadType(payload), len(payload))
+	}
+	for _, b := range payload {
+		u := int(b)
+		if u < 0x09 || (u > 0x0D && u < 0x20) || u == 0x7F {
+			return fmt.Sprintf("<%s, %d bytes>", dev.DetectPayloadType(payload), len(payload))
+		}
+	}
+	return string(payload)
 }
