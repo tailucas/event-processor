@@ -1,6 +1,9 @@
 package device
 
 import (
+	"encoding/json"
+	"github.com/vmihailenco/msgpack/v5"
+	"reflect"
 	"strings"
 	"time"
 
@@ -213,4 +216,62 @@ func (d *Device) LastTriggered() time.Time {
 }
 func (d *Device) TriggerGroup() []*Device {
 	panic("UnsupportedOperationException: Missing override on 'triggerGroup'")
+}
+
+func (d *Device) MarshalMsgpack() ([]byte, error) {
+	if d == nil {
+		return msgpack.Marshal(nil)
+	}
+	wire := make(map[string]interface{})
+	v := reflect.ValueOf(d).Elem()
+	t := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		field := t.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := field.Name
+		if tag := field.Tag.Get("json"); tag != "" {
+			name = strings.Split(tag, ",")[0]
+		}
+		if name == "" || name == "-" {
+			continue
+		}
+		wire[name] = v.Field(i).Interface()
+	}
+	wire["device_key"] = d.GetDeviceKey()
+	wire["device_label"] = d.GetDeviceLabel()
+	wire["device_type"] = d.GetDeviceType()
+	wire["is_input"] = true
+	wire["is_output"] = false
+	return msgpack.Marshal(wire)
+}
+
+func (d *Device) MarshalJSON() ([]byte, error) {
+	if d == nil {
+		return json.Marshal(nil)
+	}
+	wire := make(map[string]interface{})
+	v := reflect.ValueOf(d).Elem()
+	t := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		field := t.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := field.Name
+		if tag := field.Tag.Get("json"); tag != "" {
+			name = strings.Split(tag, ",")[0]
+		}
+		if name == "" || name == "-" {
+			continue
+		}
+		wire[name] = v.Field(i).Interface()
+	}
+	wire["device_key"] = d.GetDeviceKey()
+	wire["device_label"] = d.GetDeviceLabel()
+	wire["device_type"] = d.GetDeviceType()
+	wire["is_input"] = true
+	wire["is_output"] = false
+	return json.Marshal(wire)
 }

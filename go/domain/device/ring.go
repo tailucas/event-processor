@@ -1,8 +1,11 @@
 package device
 
 import (
+	"encoding/json"
 	"fmt"
+	"github.com/vmihailenco/msgpack/v5"
 	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -60,15 +63,15 @@ type Ring struct {
 	MessageType      string  `json:"message_type" msgpack:"message_type"`
 
 	// derived from topic
-	ComponentId             string           `json:"-"`
-	ComponentName           string           `json:"-"`
-	DeviceId                string           `json:"-"`
-	MqttTopic               string           `json:"-"`
-	State                   string           `json:"-"`
-	UpdateType              string           `json:"-"`
-	UpdateSubject           string           `json:"-"`
-	HAConfig                *config.HAConfig `json:"-"`
-	TriggerStateDescription string           `json:"-"`
+	ComponentId             string           `json:"-" msgpack:"-"`
+	ComponentName           string           `json:"-" msgpack:"-"`
+	DeviceId                string           `json:"-" msgpack:"-"`
+	MqttTopic               string           `json:"-" msgpack:"-"`
+	State                   string           `json:"-" msgpack:"-"`
+	UpdateType              string           `json:"-" msgpack:"-"`
+	UpdateSubject           string           `json:"-" msgpack:"-"`
+	HAConfig                *config.HAConfig `json:"-" msgpack:"-"`
+	TriggerStateDescription string           `json:"-" msgpack:"-"`
 }
 
 const (
@@ -527,4 +530,60 @@ func (r *Ring) LastTriggered() time.Time {
 }
 func (r *Ring) TriggerGroup() []*Device {
 	panic("UnsupportedOperationException: Unimplemented method 'triggerGroup'")
+}
+
+func (r *Ring) MarshalMsgpack() ([]byte, error) {
+	if r == nil {
+		return msgpack.Marshal(nil)
+	}
+	wire := make(map[string]interface{})
+	v := reflect.ValueOf(r).Elem()
+	t := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		field := t.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := field.Name
+		if tag := field.Tag.Get("json"); tag != "" {
+			name = strings.Split(tag, ",")[0]
+		}
+		if name == "" || name == "-" {
+			continue
+		}
+		wire[name] = v.Field(i).Interface()
+	}
+	wire["device_key"] = r.GetDeviceKey()
+	wire["is_input"] = true
+	wire["is_output"] = false
+	return msgpack.Marshal(wire)
+}
+
+func (r *Ring) MarshalJSON() ([]byte, error) {
+	if r == nil {
+		return json.Marshal(nil)
+	}
+	wire := make(map[string]interface{})
+	v := reflect.ValueOf(r).Elem()
+	t := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		field := t.Field(i)
+		if !field.IsExported() {
+			continue
+		}
+		name := field.Name
+		if tag := field.Tag.Get("json"); tag != "" {
+			name = strings.Split(tag, ",")[0]
+		}
+		if name == "" || name == "-" {
+			continue
+		}
+		wire[name] = v.Field(i).Interface()
+	}
+	wire["device_key"] = r.GetDeviceKey()
+	wire["device_label"] = r.GetDeviceLabel()
+	wire["device_type"] = r.GetDeviceType()
+	wire["is_input"] = true
+	wire["is_output"] = false
+	return json.Marshal(wire)
 }
