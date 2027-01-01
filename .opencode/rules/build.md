@@ -9,12 +9,14 @@ globs:
   - "*_setup.sh"
 ---
 
-# event-processor Build System (Python + Java + Go)
+# event-processor Build System (Python + Go, legacy Java assets)
 
-event-processor builds its Python web/config app, its Spring Boot Java app and its
-Go event processor from a single `Makefile`. The Makefile is a **build graph**, not a list of
-commands: artifacts are modeled as real file targets so repeated invocations skip
-work that is already up to date.
+event-processor builds its Python web/config app and its Go event processor from
+a single `Makefile`. Legacy Spring Boot Java sources and `pom.xml` remain in the
+repo, but the container image is built from the base image's `python-golang`
+variant and does not compile or ship the Java jar. The Makefile is a **build
+graph**, not a list of commands: artifacts are modeled as real file targets so
+repeated invocations skip work that is already up to date.
 
 ## 1. Makefile conventions
 
@@ -61,14 +63,15 @@ work that is already up to date.
 - Lint with `make lint` (`ruff check app/` + `mypy app/`) before considering
   work done.
 
-## 3. Java (`pom.xml`, Maven)
+## 3. Java (`pom.xml`, Maven) — legacy assets
 
 - The Java half is **Spring Boot 4** (`spring-boot-starter-parent`) with entry point
-  `tailucas.app.EventProcessor` (`project.mainclass`). The build produces the
-  executable Spring Boot jar `target/app-0.1.0.jar`; `Dockerfile` copies it to
-  `/opt/app/app.jar`. `app_entrypoint.sh` selects `japp` (`java -jar app.jar`)
-  when `USE_GO_APP=false` and `gobin` (`/opt/app/event-processor`) when
-  `USE_GO_APP=true`.
+  `tailucas.app.EventProcessor` (`project.mainclass`). Legacy sources, `pom.xml`
+  and the standalone `make java` target remain, but the `python-golang` image
+  no longer builds or copies `target/app-0.1.0.jar`. The runtime image ships only
+  the Go binary and `USE_GO_APP=true`; `app_entrypoint.sh` selects `gobin`
+  (`/opt/app/event-processor`). The legacy `japp` (`java -jar app.jar`) branch is
+  not usable in this image because neither Java nor the jar is present.
 - **Version properties.** Every dependency/plugin version is a `pom.xml`
   property (e.g. `log4j.version`, `opentelemetry.version`), never a literal.
 - **Upgrade workflow** uses `versions-maven-plugin` with `rules.xml`
@@ -88,10 +91,10 @@ work that is already up to date.
   `EventProcessor` service used by the Python side-car.
 - Build and test with `make go` (`cd go && go build ./... && go test ./...`).
   CI runs `gofmt -l .`, `go vet ./...` and `go test -count=1 ./...`.
-- `Dockerfile` builds the Java jar and the Go binary in separate stages and
-  copies both to `/opt/app/app.jar` and `/opt/app/event-processor`. The default
-  image setting is `USE_GO_APP=false`; the deployed `.env` can set it to
-  `true`.
+- `Dockerfile` has a `gobuilder` stage and a runtime stage, both on
+  `ghcr.io/tailucas/base-app:${BASE_TAG}` with the `python-golang` variant. It
+  copies the Go binary to `/opt/app/event-processor`; there is no Java jar. The
+  image default is `USE_GO_APP=true`.
 - Keep generated protobuf code under `go/internal/grpc/gen/`; regenerate it
   from `go/internal/grpc/proto/event_processor.proto`.
 - Prefer `context.Context`, `io`, `encoding/json`, `net/http` and explicit
@@ -99,20 +102,22 @@ work that is already up to date.
 
 ## 5. Setup scripts
 
-The Dockerfile runs `java_setup.sh` for the Maven build and `python_setup.sh`
-(inherited from the `ghcr.io/tailucas/base-app` base image) for the Python
-environment. Keep toolchain installs in these scripts rather than inlining them
-in the Dockerfile; `java_setup.sh` uses `--no-transfer-progress` always and
-adds `-q` under `GITHUB_ACTIONS` for CI builds. Docker does not inherit the
-runner environment, so the builder stage declares `ARG GITHUB_ACTIONS` and
-`ci.yml` passes `GITHUB_ACTIONS=true` as a build arg.
+The Dockerfile runs only `python_setup.sh` (inherited from the
+`ghcr.io/tailucas/base-app` `python-golang` base image); Go comes from that base
+variant too. Legacy Java setup assets (`java_setup.sh`, `pom.xml`, `src/`) remain
+in the repo for the standalone build but are not used by the image. Keep
+toolchain installs in the dedicated setup scripts rather than inlining them in
+the Dockerfile.
 
 ## Base image pinning
 
 `Dockerfile` reads `FROM ghcr.io/tailucas/base-app:${BASE_TAG}` with
-`ARG BASE_TAG=latest`, so a local `make build` needs no ceremony. CI passes the
-tag from `.base-app-tag` (the same value `make build` uses), which makes a rebuild
-reproducible: bump that file deliberately to take a new base image, and roll a bad
-one back by restoring the previous line. The base publishes `:latest` plus an
-immutable `:<commit sha>`, and the package is public, so no registry credential is
-involved.
+`ARG BASE_TAG=python-golang`, so a bare `docker build` gets the Python + Go
+toolchain. CI and `make build` pass the tag from `.base-app-tag`, which makes a
+rebuild reproducible: bump that file deliberately to take a new base image, and
+roll a bad one back by restoring the previous line. The base publishes per-runtime
+variants (`python`, `python-java`, `python-golang`, `golang`) as `:<variant>` and
+an immutable `:<variant>-<commit sha>` (this project pins
+`:<python-golang>-<commit sha>`), and the package is public, so no registry
+credential is involved. Variants provide toolchains only; they do not enable
+`RUN_JAVA_APP`/`RUN_GO_APP`.

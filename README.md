@@ -245,12 +245,12 @@ For local development (optional):
    make build
    ```
 
-   Multi-stage Docker build:
-   - **Builder stage**: Compiles Java artifacts using Maven 3.9+, Java 26 (Amazon Corretto)
-   - **Runtime stage**: Extends `ghcr.io/tailucas/base-app:${BASE_TAG}` (pinned by `.base-app-tag`; local default `latest`) with:
+   Multi-stage Docker build (both stages use the `python-golang` base variant):
+   - **Go builder stage**: compiles `go/cmd/event-processor`
+   - **Runtime stage**: Extends `ghcr.io/tailucas/base-app:${BASE_TAG}` (pinned by `.base-app-tag`; bare build default `python-golang`) with:
      - Additional system packages (sqlite3, html-xml-utils, wget)
      - Python 3.14+ with uv-managed dependencies
-     - Compiled Java application (app.jar)
+     - Compiled Go event processor (`/opt/app/event-processor`)
      - Flask web application
      - FastAPI/uvicorn endpoints
      - Telegram bot integration
@@ -706,23 +706,25 @@ Primary build and deployment orchestration (run `make help` for all targets):
 
 ### Dockerfile
 
-Multi-stage build process:
+Multi-stage build process (both stages use the `python-golang` base variant):
 
-1. **Builder Stage**: Compiles Java application
+1. **Go Builder Stage**: Compiles the Go event processor
    - Uses `ghcr.io/tailucas/base-app:${BASE_TAG}` as builder base
-   - Builds with Maven 3.9+
-   - Produces `app-0.1.0.jar`
+   - Produces `/tmp/event-processor`
 
 2. **Runtime Stage**: Extends `ghcr.io/tailucas/base-app:${BASE_TAG}` with event-processor-specific components
    - System packages: sqlite3, html-xml-utils, wget
    - Python application code and dependencies (uv-managed)
-   - Compiled Java JAR from builder stage
+   - Compiled Go event processor at `/opt/app/event-processor`
    - Flask web application and templates
    - FastAPI application
    - Telegram bot configuration
    - Database backup scripts
    - Cron job configuration
    - Runs as user `app` (UID 999)
+
+Legacy Java sources and `pom.xml` remain in the repo for standalone use but are
+not built or shipped in the image.
 
 ### Dependencies
 
@@ -858,12 +860,10 @@ The Go implementation of the event processor lives under `go/` and builds with:
 cd go && go build ./... && go test ./...
 ```
 
-The container image builds both the Java jar and the Go binary. Select the backend with `USE_GO_APP`:
-
-- `USE_GO_APP=false` (default): the existing Java Spring Boot service runs.
-- `USE_GO_APP=true`: the Go service runs instead.
+The container image is built from the `python-golang` base variant and ships
+the Go binary only (`USE_GO_APP=true`). Legacy Java assets remain in the repo,
+but the image has no Java toolchain or jar.
 
 The Go service exposes the gRPC `EventProcessor` interface
-(`go/internal/grpc/proto/event_processor.proto`) used by the Python side-car
-when `USE_GO_APP=true`, plus the health probes on port 8085. With
-`USE_GO_APP=false` the Python side-car continues to use the Java HTTP API.
+(`go/internal/grpc/proto/event_processor.proto`) used by the Python side-car,
+plus the health probes on port 8085.

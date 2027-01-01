@@ -82,9 +82,11 @@ section so the template runs with zero external dependencies:
 
 - Runtime programs: `NO_PYTHON_APP`, `RUN_RUST_APP`, `RUN_JAVA_APP`,
   `RUN_GO_APP`, `USE_GO_APP`, `RUN_GO_BINARY`, `NO_CRON` (see `container.md`).
-  `USE_GO_APP` is the event-core selector: `false` runs the Java jar,
-  `true` runs `/opt/app/event-processor` (Go). `base.env` carries the committed
-  default for runtime generation; the host `.env` / 1Password item can override it.
+  `USE_GO_APP=true` (the `python-golang` image default and the committed
+  `base.env` value) runs `/opt/app/event-processor` (Go); `false` is the legacy
+  Java jar branch, which is not shipped in this image. `base.env` carries the
+  committed default for runtime generation; the host `.env` / 1Password item
+  can override it.
 - Optional integrations: `HC_PING_URL` (Healthchecks), `CRONITOR_MONITOR_KEY`
   (Cronitor), `AWS_DEFAULT_REGION` (AWS CLI), `SYSLOG_ADDRESS`/`SYSLOG_HOST`
   (syslog routing).

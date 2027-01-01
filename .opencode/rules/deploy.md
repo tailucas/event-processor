@@ -30,13 +30,15 @@ The home-automation **event hub**. It is the most composite of the apps:
 * a **Python asyncio service** (`app/__main__.py`) that bridges MQTT, RabbitMQ and
   ZeroMQ, watches Ring devices, sends Telegram notifications, and serves a
   **FastAPI** config/API surface;
-* a **Spring Boot Java application** (`src/main/java`, `pom.xml`) or its
-  **Go replacement** (`go/`), selected by `USE_GO_APP` (`false` runs
-  `java -jar app.jar`; `true` runs `/opt/app/event-processor`);
+* a **Go event processor** (`go/`), selected with `USE_GO_APP=true` (the
+  `python-golang` image default) and run as `/opt/app/event-processor`.
+  Legacy Spring Boot Java sources (`src/main/java`, `pom.xml`) remain in the
+  repo but are not built or shipped in the image;
 * a **cron** job (`config/cron/backup_db`) plus `backup_db.sh` that copies the
   SQLite database to S3.
 
-Both apps run from one image, so "is it up?" has two answers — see §6.
+The Python app and the Go core run from one image, so "is it up?" has two
+answers — see §6.
 
 ## 2. Runtime contract
 
@@ -95,23 +97,24 @@ Everything in the generic checklist applies; these are the deltas.
 
 1. **Branch is `master`, not `main`.** Both workflows trigger on `master`. A
    copy of the reference workflows would never fire.
-2. **Two apps, one container.** `USE_GO_APP=false` runs `japp` (Java) and
-   `USE_GO_APP=true` runs `gobin` (Go). Both binaries are in the image. A
-   Python-only health check can pass while the event core is dead, and vice
-   versa. The Go core exposes HTTP health probes on 8085 and gRPC on 50051; the
-   Python side-car uses gRPC when Go is selected and Java HTTP otherwise.
+2. **Two apps, one container.** `USE_GO_APP=true` runs `gobin` (Go) in the
+   `python-golang` image; there is no Java jar in the image, so `USE_GO_APP=false`
+   is legacy-only. A Python-only health check can pass while the event core is
+   dead, and vice versa. The Go core exposes HTTP health probes on 8085 and gRPC
+   on 50051; the Python side-car uses gRPC when Go is selected.
 3. **`OP_CONNECT_HOST` default was wrong.** The compose file injected
    `OP_CONNECT_HOST=${OP_CONNECT_HOST:-http://host.docker.internal:8080}` — port
    **8080**, but the 1Password Connect *API* is on **8082** (8080 is this app's
    own FastAPI port). The injected default is now removed; `.env` must carry
    `OP_CONNECT_HOST=http://host.docker.internal:8082`.
-4. **The Maven-`PATH` workaround is already present.** `Dockerfile` line 3 sets
-   `ENV PATH=".../maven/current/bin"`, so the `mvn: command not found` failure
-   that hit `simple-app` cannot happen here. Do not remove it.
+4. **No Java build in the image.** The `python-golang` base has no
+   Java/Maven toolchain, so the `Dockerfile` no longer builds a jar and the old
+   Maven-`PATH` workaround is gone. Legacy Java files remain in the repo only
+   for standalone use.
 5. **`.python-version` is already pinned to `3.14`** and copied into the image.
 6. **`ruff` and `mypy` are both clean** on `app/` (verified 2026-11-27), so CI
-   gates on both. The Java half is covered by `mvn package` inside the image
-   build (its tests are mock-based; `OnePasswordTest` mocks the Connect client).
+   gates on both. CI also runs `gofmt`, `go vet` and `go test`; the legacy Java
+   half is no longer built by the image.
 7. **Build output is large** (`target/`, the fat jar) — `.dockerignore` excludes
    `target/`, which otherwise doubles the context and invalidates cache.
 9. **Deploy refreshes `.env` from 1Password.** The deploy job now regenerates
@@ -157,8 +160,8 @@ reach stdout (Go also exports structured OTLP logs).
 curl -fsS http://127.0.0.1:8095/api/ping        # -> "OK"
 curl -fsS http://127.0.0.1:8095/api/running     # -> true
 
-# the event core, and the shared startup line (go when USE_GO_APP=true)
-curl -fsS http://127.0.0.1:8085/healthz       # Go: {"status":"UP"}; Java: use /actuator/health
+# the event core
+curl -fsS http://127.0.0.1:8085/healthz       # Go: {"status":"UP"}
 docker logs <cid> 2>&1 | grep -E 'Startup complete|Event processor started'
 docker logs <cid> 2>&1 | grep -c 'exited'       # must be 0
 ```
@@ -166,7 +169,9 @@ docker logs <cid> 2>&1 | grep -c 'exited'       # must be 0
 `/api/running` returns `request.app.state.startup_complete`, which is only set
 after the Python app's thread nanny starts — so it is a genuine readiness flag,
 not a liveness ping. Note the port mapping: **container 8080 → host 8095**.
-When `USE_GO_APP=true`, host 8085 is served by the Go core (`/healthz`, `/livez`, `/readyz`, `/actuator/health`, `/api/running`, `/api/ping` -> HTTP 200). When `USE_GO_APP=false`, host 8085 is the Java/Spring app, which answers a 404 JSON body on `/`. Always check both the Python `/api/running` and the event core logs/health for the selected backend.
+The Go core serves host 8085 (`/healthz`, `/livez`, `/readyz`,
+`/actuator/health`, `/api/running`, `/api/ping` -> HTTP 200). Always check both
+the Python `/api/running` and the Go core logs/health.
 
 Do **not** use `ss -ltn` as evidence: every published port is accepted by
 `docker-proxy` whether or not anything is behind it.

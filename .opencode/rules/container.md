@@ -17,16 +17,16 @@ container lifecycle and the **override seam**.
 
 ## 1. Multi-stage build
 
-The `Dockerfile` has three stages:
+The `Dockerfile` has two stages, both using the base image's `python-golang`
+variant:
 
-- **`builder`** — installs SDKMAN + Java + Maven, compiles the Spring Boot Java
-  app, and produces `target/app-0.1.0.jar`.
 - **`gobuilder`** — compiles `go/cmd/event-processor` from the Go module in
   `go/`.
 - **runtime** — starts from `ghcr.io/tailucas/base-app:${BASE_TAG}`, installs the
   locale/system packages this app needs, runs `app_setup.sh` and
-  `python_setup.sh`, and copies the jar to `/opt/app/app.jar` and the Go binary
-  to `/opt/app/event-processor`.
+  `python_setup.sh`, and copies the Go binary to `/opt/app/event-processor`.
+  Legacy Java sources remain in the repo but the image no longer builds or copies
+  a jar.
 
 Keep the runtime image free of build toolchains: anything that only produces an
 artifact belongs in a builder stage. The runtime stage copies compiled artifacts
@@ -68,14 +68,15 @@ changes can be merged without conflict.
 | Flag | Program | Command |
 |---|---|---|
 | `NO_PYTHON_APP` (unset) | `app` | `uv run --frozen --no-sync app` |
-| `USE_GO_APP=false` (default) | `japp` | `java -jar app.jar` |
-| `USE_GO_APP=true` | `gobin` | `/opt/app/event-processor` |
+| `USE_GO_APP=true` (image default) | `gobin` | `/opt/app/event-processor` |
+| `USE_GO_APP=false` (legacy) | `japp` | `java -jar app.jar` (jar not shipped in this image) |
 | `NO_CRON` (unset) | `cron` | `/usr/sbin/cron -f -L 4` |
 
 `app_entrypoint.sh` normalizes `USE_GO_APP`, removes any base-generated
 `japp`/`gapp` program section, and appends exactly one of `japp` or `gobin`.
-The base image also carries demo Rust/Go runtimes (`RUN_RUST_APP`, `RUN_GO_APP`),
-which event-processor does not use.
+The image sets `USE_GO_APP=true` because the `python-golang` base has no Java
+toolchain or jar. The base image also carries demo Rust programs
+(`RUN_RUST_APP`), which event-processor does not use.
 
 Each program block sets `priority`, `directory=/opt/app/`, `user=app`,
 `autorestart=unexpected`, `stopwaitsecs=30`, and routes stdout/stderr to
@@ -101,18 +102,11 @@ template stays runnable with zero external dependencies.
 
 ## 5. Toolchain installation
 
-Java and Maven are installed via **SDKMAN** (not apt), with `JAVA_HOME` and
-`PATH` wired to the SDKMAN candidates directory:
-
-```dockerfile
-ENV SDKMAN_DIR="${APP_DIR}/.sdkman"
-RUN bash -c "source $SDKMAN_DIR/bin/sdkman-init.sh && sdk install java 26-amzn"
-ENV JAVA_HOME="$SDKMAN_DIR/candidates/java/current"
-```
-
-Python is managed by `uv`; Java and Maven via SDKMAN (Java `26-amzn` in the
-base image). Keep installers in their dedicated `*_setup.sh` scripts rather than
-inlining them in the Dockerfile.
+The `python-golang` base variant supplies Python (`uv`), Rust and Go; the runtime
+image has no Java or Maven toolchain. Legacy Java setup files remain in the repo
+but are not invoked by the Dockerfile. Keep installers in their dedicated
+`*_setup.sh` scripts (and in the base image variants) rather than inlining them
+in the Dockerfile.
 
 ## 6. Cron orchestration
 
