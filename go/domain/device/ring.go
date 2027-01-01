@@ -152,17 +152,15 @@ func summarizePayload(payload string) string {
 	return "binary_payload"
 }
 
-func (r *Ring) GetConfig() *config.HAConfig {
-	if r.HAConfig != nil {
+func (r *Ring) getHAConfigCached() *config.HAConfig {
+	if r.HAConfig != nil && r.HAConfig.Device != nil {
 		return r.HAConfig
 	}
 	if RingDeviceConfig == nil || r.DeviceId == "" {
-		slog.Warn("No discovery information", "description", r.getTopicDescriptionSafe())
 		return nil
 	}
 	hc := RingDeviceConfig.GetHaConfig(r.DeviceId)
 	if hc == nil || hc.Device == nil {
-		slog.Warn("No discovery information", "description", r.getTopicDescriptionSafe())
 		return nil
 	}
 	matched := false
@@ -173,11 +171,17 @@ func (r *Ring) GetConfig() *config.HAConfig {
 		}
 	}
 	if !matched {
-		slog.Warn("No matched discovery information", "description", r.getTopicDescriptionSafe())
 		return nil
 	}
 	r.HAConfig = hc
 	return hc
+}
+
+func (r *Ring) GetConfig() interface{} {
+	if hc := r.getHAConfigCached(); hc != nil {
+		return hc
+	}
+	return nil
 }
 
 func (r *Ring) getTopicDescriptionSafe() string {
@@ -221,7 +225,7 @@ func (r *Ring) GetEventTags() map[string]string {
 }
 
 func (r *Ring) GetDeviceDescription() string {
-	hc := r.GetConfig()
+	hc, _ := r.GetConfig().(*config.HAConfig)
 	if hc == nil || hc.Device == nil {
 		return ""
 	}
@@ -517,3 +521,6 @@ func capitalizeSubject(s string) string {
 	}
 	return strings.Join(parts, " ")
 }
+
+func (r *Ring) LastTriggered() time.Time { panic("UnsupportedOperationException: Unimplemented method 'lastTriggered'") }
+func (r *Ring) TriggerGroup() []*Device { panic("UnsupportedOperationException: Unimplemented method 'triggerGroup'") }

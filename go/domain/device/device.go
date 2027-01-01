@@ -206,3 +206,7 @@ func (d *Device) String() string {
 
 func (d *Device) IsInput() bool  { return true }
 func (d *Device) IsOutput() bool { return false }
+
+func (d *Device) GetConfig() interface{} { return nil }
+func (d *Device) LastTriggered() time.Time { panic("UnsupportedOperationException: Missing override on 'lastTriggered'") }
+func (d *Device) TriggerGroup() []*Device { panic("UnsupportedOperationException: Missing override on 'triggerGroup'") }
