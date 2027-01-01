@@ -3,8 +3,10 @@ package telemetry
 import (
 	"context"
 	"os"
+	"strings"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -20,9 +22,20 @@ func Init(ctx context.Context, serviceName string) (func(context.Context) error,
 	if err != nil {
 		return nil, err
 	}
-	res, _ := resource.New(ctx,
-		resource.WithAttributes(semconv.ServiceName(serviceName)),
-	)
+	name := serviceName
+	if v := os.Getenv("OTEL_SERVICE_NAME"); v != "" {
+		name = v
+	}
+	attrs := []attribute.KeyValue{semconv.ServiceName(name)}
+	if v := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"); v != "" {
+		for _, pair := range strings.Split(v, ",") {
+			parts := strings.SplitN(pair, "=", 2)
+			if len(parts) == 2 {
+				attrs = append(attrs, attribute.String(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])))
+			}
+		}
+	}
+	res, _ := resource.New(ctx, resource.WithAttributes(attrs...))
 	tp := sdktrace.NewTracerProvider(
 		sdktrace.WithBatcher(exp),
 		sdktrace.WithResource(res),
