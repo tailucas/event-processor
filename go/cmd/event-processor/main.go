@@ -201,7 +201,7 @@ func main() {
 		}
 	}
 
-	startRabbitConsumer(amqpConn, dc)
+	startRabbitConsumer(amqpConn, dc, m)
 	go func() {
 		for {
 			time.Sleep(30 * time.Second)

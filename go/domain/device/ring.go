@@ -339,6 +339,9 @@ func (r *Ring) ReportEvent() {
 		"ring_message_type":   tagValue(r.MessageType),
 	}
 	args := []interface{}{"ring_topic", tagValue(r.MqttTopic)}
+	if r.Image != nil {
+		args = append(args, "ring_payload_type", DetectPayloadType(r.Image), "ring_payload_bytes", len(r.Image))
+	}
 	for k, v := range eventTags {
 		args = append(args, k, v)
 	}

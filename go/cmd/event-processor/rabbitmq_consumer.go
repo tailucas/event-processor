@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+
+	"github.com/tailucas/event-processor/adapter/metrics"
 	"github.com/getsentry/sentry-go"
 	"log/slog"
 
@@ -13,7 +15,7 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig) {
+func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics) {
 	if conn == nil {
 		return
 	}
@@ -41,6 +43,9 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig) 
 	}
 	go func() {
 		for d := range msgs {
+			if m != nil {
+				m.PostMetric("message", nil, map[string]string{"type": "rabbitmq"})
+			}
 			var state dev.State
 			traceparent := ""
 			baggage := ""
