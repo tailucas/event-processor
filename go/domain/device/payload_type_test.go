@@ -19,3 +19,25 @@ func TestDetectPayloadType(t *testing.T) {
 		}
 	}
 }
+
+func TestDetectPayloadTypeJavaCases(t *testing.T) {
+	snapshot := []byte{0xFF, 0xD8, 0xFF, 0xFE, 0x00, 0x10, 'L', 'a', 'v', 'c', '6', '1', '.', '1', '9', '.', '1', '0', '1', 0x00}
+	if got := DetectPayloadType(snapshot); got != "image/jpeg" {
+		t.Fatalf("snapshot=%s", got)
+	}
+	if got := DetectPayloadType([]byte("RIFFxxxxWEBPVP8 ")); got != "image/webp" {
+		t.Fatalf("webp=%s", got)
+	}
+	if got := DetectPayloadType([]byte("0000ftypisom")); got != "video/mp4" {
+		t.Fatalf("mp4=%s", got)
+	}
+	if got := DetectPayloadType([]byte("0000ftypmif1")); got != "image/heif" {
+		t.Fatalf("heif=%s", got)
+	}
+	if got := DetectPayloadType([]byte{0x1F, 0x8B, 0x08, 0x00}); got != "application/gzip" {
+		t.Fatalf("gzip=%s", got)
+	}
+	if got := DetectPayloadType([]byte("ON")); got != UnknownPayloadType {
+		t.Fatalf("unknown=%s", got)
+	}
+}
