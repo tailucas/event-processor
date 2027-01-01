@@ -109,9 +109,11 @@ Rules:
 - Map levels using the table below: routine per-event detail at `Debug`,
   lifecycle/trigger events at `Info`, recoverable degradation at `Warn`, and
   abandoned work at `Error` (with the error attribute and Sentry capture).
-- Prefer a JSON handler in production so Go records match the JSON records from
-  the Python and Java stacks, and include trace/span IDs when an active span
-  exists.
+- `adapter/telemetry` installs a tee handler: text records stay on stderr for
+  `docker logs`, and the same records are bridged to OTLP logs via `otelslog`.
+  Use `slog.*Context` with the active event context so OTLP records carry
+  trace/span IDs; do not create a second logger or log through `log.Printf` for
+  normal application events.
 - Include the `device_key`, `source`/`topic`, `routing_key` and error details as
   attributes where available; never log tokens, DSNs, credentials or raw binary
   camera payloads.

@@ -9,11 +9,14 @@ globs:
 
 base-app demonstrates the reference OTEL pattern: logs, metrics, and
 traces exported via OTLP. The exporter target comes from the standard
-`OTEL_EXPORTER_OTLP_*` env vars (currently the Grafana Cloud OTLP gateway
-via `OTEL_EXPORTER_OTLP_ENDPOINT`; a local `OTEL_COLLECTOR_URL` is also
-available for self-hosted collectors). These rules are the standard for
-derived applications. The implementations in `app/__main__.py` (Python)
-and `src/main/java/tailucas/app/` (Java) are the canonical examples.
+`OTEL_EXPORTER_OTLP_*` env vars. In the home lab the applications point at
+Alloy on the event host (`http://host.docker.internal:4318`), which fans logs
+and traces out to Grafana Cloud and the show-and-tail receiver, and metrics to
+Grafana Cloud and VictoriaMetrics. These rules are the standard for derived
+applications. The implementations in `app/__main__.py` (Python),
+`src/main/java/tailucas/app/` (Java/Python)
+and `go/adapter/telemetry/` + `go/cmd/event-processor/` (Go) are the canonical
+examples.
 
 ## 1. General Pattern (language-agnostic)
 
@@ -200,9 +203,12 @@ and `src/main/java/tailucas/app/` (Java) are the canonical examples.
 - Prometheus metrics live in `go/adapter/metrics/metrics.go` and are exposed on
   `metrics.port` (default 9400).
 - Go logs are bridged from `log/slog` to OTLP logs and still mirrored to stderr.
-  Custom OTel metrics are `event.queue_time`, `event.triggered` and
-  `device_config.post.failures`. When checking the live stack, inspect both
-  OTLP/Loki/show-and-tail and `docker logs` for Go records.
+  The bridge lives in `go/adapter/telemetry` (`teeHandler` + `otelslog`), and
+  `slog.*Context` calls carry trace/span IDs. Custom OTel metrics are
+  `event.queue_time`, `event.triggered` and `device_config.post.failures`
+  (defined in `go/domain/event/otel_metrics.go` and `go/adapter/telemetry`).
+  When checking the live stack, inspect OTLP/Loki/show-and-tail and
+  `docker logs` for Go records; `docker logs` shows the text side of the tee.
 - `go test -race ./...` and `go vet ./...` are part of the verification gate.
 
 ## 4. Verification Pattern

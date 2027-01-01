@@ -15,9 +15,10 @@ event hub's own wiring:
 - **ZeroMQ** is in-process on the Python side and inside the Java process
   (`inproc://`); the Java outbound queue serialises every MQTT publish. The Go
   implementation uses Paho's concurrency-safe Go client with per-message handlers.
-- **RabbitMQ** carries events between the Java core and the Python web app
-  using the topic exchange; broker-at-the-edge applies as described in the
-  global rule.
+- **RabbitMQ** carries events between the event core (Java or Go) and the
+  Python web app using the topic exchange; broker-at-the-edge applies as described in the
+  global rule. Event triggers are published on the control exchange; device
+  updates are consumed from the event exchange.
 - **MQTT** is the device-facing transport, and in this project it is real: the
   selected event core (Java `MqttClient` or Go Paho client) owns MQTT and the
   Ring bridge publishes device state and images. The Python web app never speaks

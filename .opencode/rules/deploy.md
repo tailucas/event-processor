@@ -124,7 +124,9 @@ Everything in the generic checklist applies; these are the deltas.
    Ring bridge's on-demand snapshot trigger (`mq.md` §3), so every camera it names
    wakes up, and the resulting image flows through the normal output links (an SMS
    can follow). Treat it as an operational action, never as a probe. `GET /devices`
-   is the read-only check that the Java half and the bridge are talking.
+   is the read-only check for the Java backend; with `USE_GO_APP=true` the
+   read-only checks are the Go health endpoints and the gRPC `GetDevices` call
+   (port 50051 is internal to the container).
 
 ## 5b. Fork isolation (verified 2026-12-30)
 
@@ -147,17 +149,17 @@ projects from touching CI or the self-hosted runner:
 
 ## 6. Verifying a deploy
 
-This app is the easy case: it has a real readiness endpoint, and its own log
-lines do reach stdout.
+This app is the easy case: it has a real readiness endpoint, and its log lines
+reach stdout (Go also exports structured OTLP logs).
 
 ```bash
 # the precise readiness signal: the FastAPI app reports its own startup flag
 curl -fsS http://127.0.0.1:8095/api/ping        # -> "OK"
 curl -fsS http://127.0.0.1:8095/api/running     # -> true
 
-# the Java half, and the shared startup line
-curl -fsS -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8085/
-docker logs <cid> 2>&1 | grep 'Startup complete'
+# the event core, and the shared startup line (go when USE_GO_APP=true)
+curl -fsS http://127.0.0.1:8085/healthz       # Go: {"status":"UP"}; Java: use /actuator/health
+docker logs <cid> 2>&1 | grep -E 'Startup complete|Event processor started'
 docker logs <cid> 2>&1 | grep -c 'exited'       # must be 0
 ```
 

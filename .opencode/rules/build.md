@@ -66,8 +66,9 @@ work that is already up to date.
 - The Java half is **Spring Boot 4** (`spring-boot-starter-parent`) with entry point
   `tailucas.app.EventProcessor` (`project.mainclass`). The build produces the
   executable Spring Boot jar `target/app-0.1.0.jar`; `Dockerfile` copies it to
-  `/opt/app/app.jar`, and supervisord runs `java -jar app.jar` when
-  `RUN_JAVA_APP=true`.
+  `/opt/app/app.jar`. `app_entrypoint.sh` selects `japp` (`java -jar app.jar`)
+  when `USE_GO_APP=false` and `gobin` (`/opt/app/event-processor`) when
+  `USE_GO_APP=true`.
 - **Version properties.** Every dependency/plugin version is a `pom.xml`
   property (e.g. `log4j.version`, `opentelemetry.version`), never a literal.
 - **Upgrade workflow** uses `versions-maven-plugin` with `rules.xml`
@@ -87,8 +88,10 @@ work that is already up to date.
   `EventProcessor` service used by the Python side-car.
 - Build and test with `make go` (`cd go && go build ./... && go test ./...`).
   CI runs `gofmt -l .`, `go vet ./...` and `go test -count=1 ./...`.
-- `Dockerfile` builds the Go binary in a `gobuilder` stage and copies it to
-  `/opt/app/event-processor` alongside the Java jar.
+- `Dockerfile` builds the Java jar and the Go binary in separate stages and
+  copies both to `/opt/app/app.jar` and `/opt/app/event-processor`. The default
+  image setting is `USE_GO_APP=false`; the deployed `.env` can set it to
+  `true`.
 - Keep generated protobuf code under `go/internal/grpc/gen/`; regenerate it
   from `go/internal/grpc/proto/event_processor.proto`.
 - Prefer `context.Context`, `io`, `encoding/json`, `net/http` and explicit

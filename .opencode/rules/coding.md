@@ -55,10 +55,12 @@ its legacy HTTP endpoints when `USE_GO_APP=false`.
   flows through the **standard input→output link** (`wouldTriggerOutput` →
   `getLinkedOutputs` → publish). A camera snapshot is the reference case: the
   image travels in the linked payload, never through a bespoke forwarding path.
-- **HTTP surface**: `GET /` (liveness), `GET /devices`, `POST /invalidate_config`,
-  `POST /snapshot`. Controllers live in `tailucas.app.api` and are tested with
-  `@WebMvcTest` slices, mocking static collaborators (`DeviceState`,
-  `EventProcessor`) via `mockStatic`.
+- **HTTP surface (Java backend only)**: `GET /` (liveness), `GET /devices`,
+  `POST /invalidate_config`, `POST /snapshot`. Controllers live in
+  `tailucas.app.api` and are tested with `@WebMvcTest` slices, mocking static
+  collaborators (`DeviceState`, `EventProcessor`) via `mockStatic`. When
+  `USE_GO_APP=true` the Python side-car uses gRPC instead; the Go core serves
+  HTTP health probes on `8085` and gRPC on `50051`.
 - **Outbound MQTT has exactly one owner.** `mqttClient` is not thread-safe and
   belongs to the MQTT thread. Anything else (a REST handler, for instance)
   publishes with `EventProcessor.publishMqtt(topic, payload)`, which hands the
@@ -80,7 +82,9 @@ its legacy HTTP endpoints when `USE_GO_APP=false`.
   (event processing), `go/domain/config` (configuration models),
   `go/adapter/{config,grpc,mqtt,rabbitmq,metrics,telemetry,alerting,secrets}`
   (external boundaries), `go/processor` (Ring discovery incidents) and
-  `go/cmd/event-processor` (wiring).
+  `go/cmd/event-processor` (wiring and lifecycle). The gRPC contract is
+  `go/internal/grpc/proto/event_processor.proto`; Python calls it through
+  `app/grpc_client.py`.
 - Libraries are adapted at the boundary with small interfaces; do not leak
   Paho, AMQP, Prometheus or OTel types into domain logic where avoidable.
 - Use `context.Context` for cancellation/timeouts, return errors instead of
@@ -88,7 +92,10 @@ its legacy HTTP endpoints when `USE_GO_APP=false`.
   globals in new code.
 - `go vet ./...`, `go test -race ./...` and `gofmt -l .` are the Go gates.
 - Logs use `log/slog`; keep structured key/value fields, never interpolate
-  values into the message. Use the same level meaning as below.
+  values into the message. `adapter/telemetry` installs a tee handler that keeps
+  text logs on stderr and bridges them to OTLP logs (`otelslog`), so Go logs
+  carry `service.name`, `service.instance.id` and trace/span IDs when emitted
+  with `slog.*Context`.
 
 ## 3. Python (`app/`, `pyproject.toml`)
 
@@ -118,14 +125,19 @@ its legacy HTTP endpoints when `USE_GO_APP=false`.
 
 ## 5. Messaging & Observability
 
-- RabbitMQ for control/event exchanges; MQTT for device state; ZeroMQ inproc
-  for intra-process relays and for serialising outbound MQTT publishes
-  (`EventProcessor.publishMqtt`, see `mq.md` §1).
-- Prometheus metrics server (port from `metrics.port`); post lifecycle
-  metrics via the Metrics provider.
-- Sentry for both stacks: Java via `Sentry.captureException` +
-  `Sentry.logger()` structured logs; Python via `sentry_sdk` integrations.
-  Reduce noise with `ignore_logger` for chatty third-party loggers.
+- RabbitMQ for control/event exchanges; MQTT for device state; Python↔Go uses
+  gRPC (`EventProcessor` service), while Python↔Java uses the legacy HTTP API.
+  Java uses ZeroMQ inproc for intra-process relays and for serialising outbound
+  MQTT publishes (`EventProcessor.publishMqtt`, see `mq.md` §1); Go uses
+  Paho's concurrency-safe client and `SetOrderMatters(false)`.
+- Go Prometheus metrics server is on `metrics.port` (default 9400); Go also
+  exports OTel metrics (`event.queue_time`, `event.triggered`,
+  `device_config.post.failures`) through OTLP.
+- Sentry for all three stacks: Java via `Sentry.captureException` +
+  `Sentry.logger()` structured logs; Python via `sentry_sdk` integrations; Go
+  via `sentry-go` (`sentry.CaptureException` / `CaptureMessage`) with
+  `sentry.Flush` + client `Close` on shutdown. Reduce noise with
+  `ignore_logger` for chatty third-party loggers.
 
 ## 6. Web Layer Conventions
 
@@ -137,9 +149,12 @@ its legacy HTTP endpoints when `USE_GO_APP=false`.
 ## 7. Cross-cutting Rules
 
 - Every runtime logs in structured style (see `logging.md`): SLF4J fluent API +
-  Log4j2 JSON in Java, pylib `extra` in Python.
+  Log4j2 JSON in Java, pylib `extra` in Python, `log/slog` key/value attributes
+  in Go.
 - Graceful shutdown is mandatory everywhere: the JVM shutdown hook flushes OTEL
   and Sentry on exit; Python tears down through `SignalHandler` + `thread_nanny`
-  + `die()`/`bye()`.
+  + `die()`/`bye()`; Go uses `signal.NotifyContext` + `errgroup`, shuts down HTTP
+  servers, drains gRPC with `GracefulStop` (timeout then `Stop`), closes MQTT and
+  RabbitMQ, flushes OTel/Sentry and returns from `main`.
 - New integrations get a feature switch (`FEATURE_FLAG_*` / env var), never a
   hard dependency, so the app stays runnable with zero external dependencies.

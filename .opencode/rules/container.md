@@ -135,6 +135,11 @@ inlining them in the Dockerfile.
 - The Python app handles signals via `SignalHandler` + `thread_nanny` and
   tears down ZMQ sockets in `die()`/`zmq_term()` (see `coding.md`).
 - The Java app registers a JVM shutdown hook that flushes OTEL (`otel.close()`).
+- The Go app uses `signal.NotifyContext(SIGINT, SIGTERM)` with `errgroup`-owned
+  HTTP health (`8085`), metrics (`9400`), gRPC (`50051`), RabbitMQ consumer,
+  Ring discovery watcher and FD metrics; it shuts HTTP servers down, drains
+  gRPC with a 10s `GracefulStop` then `Stop`, closes MQTT and RabbitMQ,
+  flushes/closes Sentry and shuts down OTel before `main` returns.
 
 Graceful shutdown is mandatory in every runtime — signal handling and
 resource teardown must be wired so a container stop does not drop in-flight

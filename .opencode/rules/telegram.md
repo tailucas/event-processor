@@ -114,19 +114,22 @@ generic path:
 
 The generic `/inputon`, `/inputoff`, `/outputon`, `/outputoff` commands share
 `telegram_bot_cmd` and use the middle path. **A new command that only reads does
-not use it**, and a command that makes hardware act belongs on the Java side
-(because Java owns MQTT — see `mq.md` §3) — never publish from the web app, and
-never block the event loop on either call. A global error handler
-(`telegram_error_handler`) is always registered.
+not use it**, and a command that makes hardware act belongs on the event core
+(Java or Go, because the selected core owns MQTT — see `mq.md` §3) — never
+publish from the web app, and never block the event loop on either call. A
+global error handler (`telegram_error_handler`) is always registered.
 
 ### Configuration and credentials
 
 - Bot token: `creds.get_creds(f"Telegram/{APP_NAME}/token")` — never hardcode.
 - Allowlist / chat room: `app_config.get("telegram", ...)` from `config/app.conf`.
-- Remote services: `app_config.get("app", "event_processor_address")` is the Java
-  event processor base URL (`http://host.docker.internal:8085` in the container).
-  A command that needs live device state calls its REST API, e.g.
-  `GET {event_processor_address}/devices`, with an explicit `timeout`.
+- Remote services: when `USE_GO_APP=true`, the Go event core is addressed over
+  gRPC at `EVENT_PROCESSOR_GRPC_HOST`/`EVENT_PROCESSOR_GRPC_PORT` (defaults
+  `localhost:50051` in the same container) through `app/grpc_client.py`. When
+  `USE_GO_APP=false`, `app_config.get("app", "event_processor_address")` is the
+  Java event processor base URL (`http://host.docker.internal:8085` in the
+  container) and commands use its REST API, e.g. `GET
+  {event_processor_address}/devices`, with an explicit `timeout`.
 
 ---
 
@@ -290,8 +293,10 @@ says nothing about any other camera, and it must not list non-cameras as skips
 (one "not a camera" line per sensor buries the outcome).
 
 **Trace.** The command's span is `telegram.snapshot`. The carrier is injected on
-the event loop and sent with both Java calls (`_trace_headers()`), the processor
-continues that trace in its `snapshot.request` span, and the picture — which comes
-back through the bridge with no context — starts its own trace whose span *links*
-to that request. Expect two traces joined by a link, not one long trace; see
-`observability.md` §2–3.
+the event loop (`_trace_headers()`) and sent as gRPC metadata for Go or HTTP
+headers for Java. The Java processor continues that trace in its
+`snapshot.request` span; the Go gRPC server extracts the metadata in
+`TraceUnaryInterceptor()` and creates a server span for the RPC (which parents its
+event/output spans). The picture — which comes back through the bridge with no
+context — starts its own trace whose span *links* to that request. Expect two
+traces joined by a link, not one long trace; see `observability.md` §2–3.
