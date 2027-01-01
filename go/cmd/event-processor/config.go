@@ -7,10 +7,10 @@ import (
 )
 
 type Config struct {
-	GrpcAddr     string
-	MetricsPort  string
-	AppName      string
-	DeviceName   string
+	GrpcAddr    string
+	MetricsPort string
+	AppName     string
+	DeviceName  string
 }
 
 func LoadConfig() Config {

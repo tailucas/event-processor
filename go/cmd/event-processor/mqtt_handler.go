@@ -6,11 +6,11 @@ import (
 
 	mqtt "github.com/eclipse/paho.mqtt.golang"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
-	ev "github.com/tailucas/event-processor/domain/event"
 	dev "github.com/tailucas/event-processor/domain/device"
-	amqp "github.com/rabbitmq/amqp091-go"
+	ev "github.com/tailucas/event-processor/domain/event"
 )
 
 func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics) func(string, []byte) {

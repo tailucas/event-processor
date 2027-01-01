@@ -39,7 +39,7 @@ type Device struct {
 	Timestamp      *int64   `json:"timestamp"`
 	Uptime         *int     `json:"uptime"`
 	// runtime
-	Config                 interface{} `json:"-"`
+	Config                  interface{} `json:"-"`
 	TriggerStateDescription string      `json:"-"`
 }
 

@@ -8,16 +8,16 @@ import (
 	"google.golang.org/grpc"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
-	gen "github.com/tailucas/event-processor/internal/grpc/gen"
 	dev "github.com/tailucas/event-processor/domain/device"
 	event "github.com/tailucas/event-processor/domain/event"
+	gen "github.com/tailucas/event-processor/internal/grpc/gen"
 )
 
 // Server implements gen.EventProcessorServer.
 type Server struct {
 	gen.UnimplementedEventProcessorServer
-	Devices     *dev.DeviceState
-	RabbitConn  *amqp.Connection
+	Devices      *dev.DeviceState
+	RabbitConn   *amqp.Connection
 	DeviceConfig *configadapter.DeviceConfig
 }
 
@@ -57,7 +57,9 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 	resp := &gen.RequestSnapshotResponse{}
 	// camera keys path
 	for _, ck := range req.CameraKeys {
-		if ck == "" { continue }
+		if ck == "" {
+			continue
+		}
 		if s.DeviceConfig == nil {
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: ck, Reason: "config_unavailable"})
 			continue
@@ -86,7 +88,9 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 }
 
 func boolVal(b *bool) bool {
-	if b == nil { return false }
+	if b == nil {
+		return false
+	}
 	return *b
 }
 

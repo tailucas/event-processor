@@ -2,8 +2,8 @@ package event
 
 import (
 	"context"
-	"github.com/vmihailenco/msgpack/v5"
 	"fmt"
+	"github.com/vmihailenco/msgpack/v5"
 	"regexp"
 	"strings"
 	"time"
@@ -107,11 +107,11 @@ func (s mapSetter) Keys() []string {
 
 // Event represents a queued event.
 type Event struct {
-	Conn             *amqp.Connection
-	Source           string
-	Device           *device.Device
-	DeviceUpdate     string
-	InitTime         int64
-	Traceparent      string
-	Baggage          string
+	Conn         *amqp.Connection
+	Source       string
+	Device       *device.Device
+	DeviceUpdate string
+	InitTime     int64
+	Traceparent  string
+	Baggage      string
 }

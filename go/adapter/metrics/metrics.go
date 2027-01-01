@@ -7,12 +7,12 @@ import (
 )
 
 type Metrics struct {
-	mu       sync.Mutex
-	appName  string
+	mu         sync.Mutex
+	appName    string
 	deviceName string
-	counters map[string]*prometheus.CounterVec
-	gauges   map[string]*prometheus.GaugeVec
-	registry *prometheus.Registry
+	counters   map[string]*prometheus.CounterVec
+	gauges     map[string]*prometheus.GaugeVec
+	registry   *prometheus.Registry
 }
 
 func New(appName, deviceName string) *Metrics {
@@ -65,3 +65,8 @@ func labelNames(tags map[string]string) []string {
 	}
 	return names
 }
+
+var Default *Metrics
+
+func SetDefault(m *Metrics) { Default = m }
+func GetInstance() *Metrics { return Default }

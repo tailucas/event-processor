@@ -7,15 +7,15 @@ import (
 
 // RingDiscovery tracks whether Ring device information has arrived over MQTT.
 type RingDiscovery struct {
-	mu                  sync.Mutex
-	discoveryRequested  chan struct{}
-	informationSeen     chan struct{}
+	mu                   sync.Mutex
+	discoveryRequested   chan struct{}
+	informationSeen      chan struct{}
 	discoveryRequestedAt time.Time
-	informationSeenAt   time.Time
-	informationTopic    string
-	liveInformationSeen bool
-	discoveryOnce       sync.Once
-	informationOnce     sync.Once
+	informationSeenAt    time.Time
+	informationTopic     string
+	liveInformationSeen  bool
+	discoveryOnce        sync.Once
+	informationOnce      sync.Once
 }
 
 func NewRingDiscovery() *RingDiscovery {
@@ -82,3 +82,8 @@ func (r *RingDiscovery) GetInformationTopic() string {
 	defer r.mu.Unlock()
 	return r.informationTopic
 }
+
+var defaultRingDiscovery *RingDiscovery
+
+func SetDefaultRingDiscovery(r *RingDiscovery) { defaultRingDiscovery = r }
+func DefaultRingDiscovery() *RingDiscovery     { return defaultRingDiscovery }

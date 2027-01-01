@@ -1,6 +1,7 @@
 package event
 
 import (
+	"context"
 	"log/slog"
 	"time"
 
@@ -116,7 +117,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				}
 				root := map[string]interface{}{
 					"timestamp":        unixTime,
-					"active_input":    e.Device,
+					"active_input":     e.Device,
 					"output_triggered": output,
 				}
 				wire, err := msgpack.Marshal(root)
@@ -146,6 +147,10 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if deviceConfig.ActivationEscalation != nil {
 		if triggerLatchHistory.IsTriggeredFor(deviceKey, *deviceConfig.ActivationEscalation) {
 			slog.Warn("Device has been triggered beyond escalation threshold, requires escalation", "device_description", deviceDesc, "activation_escalation", *deviceConfig.ActivationEscalation)
+			if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
+				dupeKey := AppNameGlobal + "-" + deviceKey
+				_, _ = PagerDutyGlobal.Trigger(context.Background(), dupeKey, deviceDesc+" escalation", DeviceNameGlobal, "critical")
+			}
 		}
 	}
 	_ = triggeredDuration

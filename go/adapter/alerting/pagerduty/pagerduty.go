@@ -29,27 +29,27 @@ type Payload struct {
 }
 
 type Event struct {
-	RoutingKey string  `json:"routing_key"`
-	EventAction string `json:"event_action"`
-	DedupKey   string  `json:"dedup_key,omitempty"`
-	Payload    Payload `json:"payload"`
+	RoutingKey  string  `json:"routing_key"`
+	EventAction string  `json:"event_action"`
+	DedupKey    string  `json:"dedup_key,omitempty"`
+	Payload     Payload `json:"payload"`
 }
 
 func (c *Client) Trigger(ctx context.Context, dedupKey, summary, source, severity string) (string, error) {
 	ev := Event{
-		RoutingKey: c.RoutingKey,
+		RoutingKey:  c.RoutingKey,
 		EventAction: "trigger",
-		DedupKey:   dedupKey,
-		Payload: Payload{Summary: summary, Source: source, Severity: severity, Timestamp: time.Now().UTC().Format(time.RFC3339)},
+		DedupKey:    dedupKey,
+		Payload:     Payload{Summary: summary, Source: source, Severity: severity, Timestamp: time.Now().UTC().Format(time.RFC3339)},
 	}
 	return c.send(ctx, ev)
 }
 
 func (c *Client) Resolve(ctx context.Context, dedupKey string) (string, error) {
 	ev := Event{
-		RoutingKey: c.RoutingKey,
+		RoutingKey:  c.RoutingKey,
 		EventAction: "resolve",
-		DedupKey:   dedupKey,
+		DedupKey:    dedupKey,
 	}
 	return c.send(ctx, ev)
 }

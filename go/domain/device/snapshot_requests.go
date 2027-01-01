@@ -8,7 +8,7 @@ import (
 
 // SnapshotRequests remembers which trace asked a camera for a snapshot.
 type pending struct {
-	parent     context.Context
+	parent      context.Context
 	requestedAt time.Time
 }
 

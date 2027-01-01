@@ -7,45 +7,126 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"strconv"
+	"time"
 
+	"github.com/getsentry/sentry-go"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	connect "github.com/1Password/connect-sdk-go/connect"
+	pd "github.com/tailucas/event-processor/adapter/alerting/pagerduty"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	grpcadapter "github.com/tailucas/event-processor/adapter/grpc"
 	"github.com/tailucas/event-processor/adapter/metrics"
 	"github.com/tailucas/event-processor/adapter/mqtt"
 	"github.com/tailucas/event-processor/adapter/rabbitmq"
+	onepassword "github.com/tailucas/event-processor/adapter/secrets/onepassword"
 	"github.com/tailucas/event-processor/adapter/telemetry"
 	dev "github.com/tailucas/event-processor/domain/device"
+	ev "github.com/tailucas/event-processor/domain/event"
 
 	"google.golang.org/grpc"
 )
 
+var (
+	credsProvider *onepassword.Provider
+	pagerDuty     *pd.Client
+	pagerDutyKey  string
+	appName       string
+	deviceName    string
+)
+
 func main() {
 	cfg := LoadConfig()
-	shutdown, err := telemetry.Init(context.Background(), cfg.AppName)
+	appName = cfg.AppName
+	deviceName = cfg.DeviceName
+
+	shutdown, err := telemetry.Init(context.Background(), appName)
 	if err != nil {
 		log.Printf("telemetry init: %v", err)
 	}
 	defer func() { _ = shutdown(context.Background()) }()
 
+	// 1Password
+	if os.Getenv("OP_CONNECT_HOST") != "" && os.Getenv("OP_CONNECT_TOKEN") != "" {
+		client, err := connect.NewClientFromEnvironment()
+		if err != nil {
+			log.Printf("1password client: %v", err)
+		} else {
+			vault := os.Getenv("OP_VAULT")
+			credsProvider = onepassword.NewProvider(client, vault)
+			// list vaults
+			if vaults, err := credsProvider.ListVaults(); err == nil {
+				log.Printf("1password vaults: %d", len(vaults))
+			}
+		}
+	}
+	// Sentry
+	if credsProvider != nil {
+		if dsn, err := credsProvider.GetField("Sentry", "dsn", appName); err == nil && dsn != "" {
+			_ = sentry.Init(sentry.ClientOptions{Dsn: dsn})
+		}
+	}
+	// PagerDuty
+	if credsProvider != nil {
+		if key, err := credsProvider.GetField("PagerDuty", "routing_key", appName); err == nil {
+			pagerDutyKey = key
+			pagerDuty = pd.NewClient(key)
+		}
+	}
+	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+
 	devices := dev.NewDeviceState()
-	m := metrics.New(cfg.AppName, cfg.DeviceName)
+	m := metrics.New(appName, deviceName)
+	metrics.SetDefault(m)
 
 	rabbitHost := os.Getenv("RABBITMQ_SERVER_ADDRESS")
-	if rabbitHost == "" { rabbitHost = "localhost" }
+	if rabbitHost == "" {
+		rabbitHost = "localhost"
+	}
 	rabbitConn, _ := rabbitmq.Dial(rabbitmq.URL(rabbitHost))
 	var amqpConn *amqp.Connection
-	if rabbitConn != nil { amqpConn = rabbitConn.Conn() }
+	if rabbitConn != nil {
+		amqpConn = rabbitConn.Conn()
+	}
 	dc := configadapter.New(os.Getenv("CONFIG_HOST"), os.Getenv("CONFIG_HOST_PORT"))
-	if os.Getenv("CONFIG_HOST") == "" { dc.Host = "localhost" }
-	if os.Getenv("CONFIG_HOST_PORT") == "" { dc.Port = "8085" }
+	if os.Getenv("CONFIG_HOST") == "" {
+		dc.Host = "localhost"
+	}
+	if os.Getenv("CONFIG_HOST_PORT") == "" {
+		dc.Port = "8085"
+	}
+	ev.SetDeviceConfig(dc)
+
+	// wait for Python config server
+	configHost := dc.Host
+	configPort := dc.Port
+	ready := false
+	httpClient := &http.Client{Timeout: 2 * time.Second}
+	for !ready {
+		resp, err := httpClient.Get(fmt.Sprintf("http://%s:%s/api/running", configHost, configPort))
+		if err == nil && resp.StatusCode/100 == 2 {
+			b := make([]byte, 10)
+			n, _ := resp.Body.Read(b)
+			resp.Body.Close()
+			if string(b[:n]) == "true" {
+				ready = true
+			}
+		}
+		if !ready {
+			time.Sleep(2 * time.Second)
+		}
+	}
+	log.Printf("config server ready")
 
 	mqttHost := os.Getenv("MQTT_SERVER_ADDRESS")
-	if mqttHost == "" { mqttHost = "localhost" }
-	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), cfg.AppName)
+	if mqttHost == "" {
+		mqttHost = "localhost"
+	}
+	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
 	if mqttClient != nil {
 		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m))
 	}
@@ -63,7 +144,6 @@ func main() {
 		}
 	}()
 
-	// metrics
 	http.Handle("/metrics", promhttp.HandlerFor(m.Registry(), promhttp.HandlerOpts{}))
 	go func() {
 		log.Printf("metrics listening on :%s", cfg.MetricsPort)
@@ -72,7 +152,48 @@ func main() {
 		}
 	}()
 
-	_ = mqtt.BrokerURL
+	// Ring discovery
+	ringTimeoutSec := 120
+	if v := os.Getenv("RING_DISCOVERY_TIMEOUT_SECONDS"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			ringTimeoutSec = n
+		}
+	}
+	ringRequired := os.Getenv("RING_DISCOVERY_REQUIRED") == "true"
+	rd := dev.NewRingDiscovery()
+	if mqttClient != nil {
+		rd.MarkDiscoveryRequested()
+	}
+	// await
+	if ringTimeoutSec > 0 {
+		ok := rd.AwaitInformation(time.Duration(ringTimeoutSec) * time.Second)
+		if !ok {
+			log.Printf("No Ring device information after MQTT discovery")
+			if ringRequired {
+				log.Fatalf("Exiting, Ring device information is required")
+			}
+			go func() {
+				if rd.AwaitInformation(12 * time.Hour) {
+					log.Printf("Ring device information arrived after startup check")
+					// resolve incident placeholder
+				}
+			}()
+		} else {
+			log.Printf("Ring device information is available")
+		}
+	}
+
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
 	select {}
+}
+
+func isFeatureEnabled(name string) bool {
+	if credsProvider == nil {
+		return false
+	}
+	val, err := credsProvider.GetField("flags", "value", name)
+	if err != nil {
+		return false
+	}
+	return val == "true" || val == "1"
 }
