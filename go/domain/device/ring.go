@@ -252,10 +252,14 @@ func (r *Ring) ReportEvent() {
 		"ring_state":          tagValue(r.State),
 		"ring_message_type":   tagValue(r.MessageType),
 	}
+	args := []interface{}{"ring_topic", tagValue(r.MqttTopic)}
+	for k, v := range eventTags {
+		args = append(args, k, v)
+	}
 	if r.IsOperationalEvent() {
-		slog.Info("Ring event", "ring_topic", tagValue(r.MqttTopic))
+		slog.Info("Ring event", args...)
 	} else {
-		slog.Debug("Ring event", "ring_topic", tagValue(r.MqttTopic))
+		slog.Debug("Ring event", args...)
 	}
 	if m := metrics.Default; m != nil {
 		m.PostMetric("ring_event", nil, eventTags)
