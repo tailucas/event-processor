@@ -47,6 +47,9 @@ func (d *DeviceConfig) FetchInputDeviceConfig(deviceKey string) (*cfg.InputConfi
 	if err := d.get("/api/input_config", deviceKey, &out); err != nil {
 		return nil, err
 	}
+	if len(out) == 0 {
+		return nil, nil
+	}
 	if len(out) != 1 {
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
 	}

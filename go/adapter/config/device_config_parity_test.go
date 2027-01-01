@@ -11,9 +11,8 @@ func TestDeviceConfigParity(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/input_config":
-			if r.URL.Query().Get("device_key") == "K1" && r.URL.Query().Get("device_key") != "Kitchen Smoke" {
-				w.WriteHeader(404)
-				w.Write([]byte(`{"detail":"not found"}`))
+			if r.URL.Query().Get("device_key") == "K1" {
+				json.NewEncoder(w).Encode([]map[string]interface{}{{"device_key": "K1"}, {"device_key": "K1"}})
 				return
 			}
 			if r.URL.Query().Get("device_key") == "Kitchen Smoke" {
