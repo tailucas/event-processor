@@ -18,6 +18,11 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 	dev.RingDeviceConfig = dc
 	dev.RingDeviceState = devices
 	return func(topic string, payload []byte, retained bool) {
+		if len(payload) == 2 && string(payload) == "OK" {
+			e := &ev.Event{Conn: rabbitConn, Source: topic, DeviceUpdate: string(payload)}
+			e.Run(dc)
+			return
+		}
 		if len(payload) == 0 {
 			if len(topic) >= 14 && topic[:14] == "homeassistant/" {
 				slog.Debug("Discovery entity removed", "topic", topic)
