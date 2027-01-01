@@ -6,8 +6,8 @@ import (
 
 	"github.com/getsentry/sentry-go"
 
-	"log/slog"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
