@@ -15,7 +15,7 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 )
 
-func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics) {
+func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics, exchangeName string) {
 	if conn == nil {
 		return
 	}
@@ -24,7 +24,6 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 		slog.Error("rabbit channel", "err", err)
 		return
 	}
-	exchangeName := "home_automation"
 	if err := ch.ExchangeDeclare(exchangeName, "topic", false, false, false, false, nil); err != nil {
 		slog.Warn("exchange declare", "err", err)
 	}

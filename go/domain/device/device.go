@@ -133,16 +133,14 @@ func (d *Device) GetTimestamp() time.Time {
 	return time.Unix(*d.Timestamp, 0)
 }
 
-func (d *Device) GetDeviceByType() *Device {
+func (d *Device) GetDeviceByType() Generic {
 	switch d.GetType() {
 	case TypeBase:
 		return d
 	case TypeCamera:
-		c := *d
-		return &c
+		return NewCamera(d)
 	case TypeDetector:
-		dd := *d
-		return &dd
+		return NewDetector(d)
 	default:
 		return nil
 	}

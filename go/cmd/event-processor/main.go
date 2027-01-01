@@ -122,9 +122,10 @@ func main() {
 	dev.RingDeviceConfig = dc
 	dev.RingDeviceState = devices
 	ev.SetDeviceConfig(dc)
-	exchangeName := envOr("MESSAGE_EVENT_EXCHANGE_NAME", "home_automation")
+	controlExchangeName := envOr("MESSAGE_CONTROL_EXCHANGE_NAME", "home_automation_control")
+	eventExchangeName := envOr("MESSAGE_EVENT_EXCHANGE_NAME", envOr("RABBITMQ_EXCHANGE", "home_automation"))
 	expiration := envOr("MESSAGE_CONTROL_EXPIRY_MS", "60000")
-	ev.Configure(exchangeName, expiration)
+	ev.Configure(controlExchangeName, expiration)
 
 	// wait for Python config server
 	configHost := dc.Host
@@ -187,7 +188,7 @@ func main() {
 		}
 	}()
 
-	startRabbitConsumer(amqpConn, dc, m)
+	startRabbitConsumer(amqpConn, dc, m, eventExchangeName)
 
 	// Ring discovery
 	ringTimeoutSec := 120

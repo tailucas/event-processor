@@ -89,7 +89,7 @@ func TestTypeEnumMappings(t *testing.T) {
 
 func TestDeviceByTypeMapping(t *testing.T) {
 	base := deviceWith("label", "loc", "")
-	if base.GetDeviceByType() != base {
+	if base.GetDeviceByType() != Generic(base) {
 		t.Fatal("base should same")
 	}
 	base.Type = "camera"
@@ -113,7 +113,7 @@ func TestDeviceByTypeMapping(t *testing.T) {
 	base2.DeviceID = "id-1"
 	base2.Type = "camera"
 	cam := base2.GetDeviceByType()
-	if cam.DeviceLabel != "Doorbell" || cam.DeviceID != "id-1" || cam.Location != "Porch" {
+	if cam.GetDeviceLabel() != "Doorbell" || cam.GetDeviceKey() != "Porch Doorbell" || cam.GetLocation() != "Porch" {
 		t.Fatalf("copy=%+v", cam)
 	}
 }
@@ -210,4 +210,24 @@ func contains(s, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestGetDeviceByTypeReturnsConcreteTypes(t *testing.T) {
+	d := &Device{DeviceLabel: "Kitchen Smoke", Type: "smoke_detector", State: "active"}
+	typed := d.GetDeviceByType()
+	det, ok := typed.(*Detector)
+	if !ok {
+		t.Fatalf("expected *Detector, got %T", typed)
+	}
+	if !det.WouldTriggerOutput(nil) || det.GetDeviceType() != "detector" {
+		t.Fatalf("detector=%+v", det)
+	}
+	cam := (&Device{DeviceLabel: "Doorbell", Type: "camera", Image: []byte{1, 2}}).GetDeviceByType()
+	camera, ok := cam.(*Camera)
+	if !ok || !camera.CarriesEvent() || !camera.WouldTriggerOutput(nil) {
+		t.Fatalf("camera=%T %+v", cam, cam)
+	}
+	if (&Device{Type: "sensor"}).GetDeviceByType() != nil || (&Device{Type: "meter"}).GetDeviceByType() != nil {
+		t.Fatal("sensor/meter must map to nil")
+	}
 }

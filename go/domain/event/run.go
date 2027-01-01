@@ -72,6 +72,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": fmt.Sprint(r)})
 			}
 			sentry.CaptureException(fmt.Errorf("panic: %v", r))
+			slog.Error("Event issue", "source", e.Source, "panic", r)
 		}
 	}()
 	if e.Device == nil {
