@@ -7,6 +7,8 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"strconv"
 	"time"
 
@@ -85,8 +87,16 @@ func main() {
 	}
 	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+	// Resolve PagerDuty at startup, mirroring Java EventProcessor.main
+	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
+		_, _ = pagerDuty.Resolve(context.Background(), appName)
+	}
 	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+	// Resolve PagerDuty at startup, mirroring Java EventProcessor.main
+	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
+		_, _ = pagerDuty.Resolve(context.Background(), appName)
+	}
 
 	devices := dev.NewDeviceState()
 	m := metrics.New(appName, deviceName)
@@ -204,7 +214,19 @@ func main() {
 		}
 	}()
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
-	select {}
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+	<-sigCh
+	log.Printf("Shutting down")
+	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
+		severity := "info"
+		_, _ = pagerDuty.Trigger(context.Background(), appName, appName+" shutdown", deviceName, severity)
+	}
+	if credsProvider != nil {
+		credsProvider.Close()
+	}
+	_ = shutdown(context.Background())
+	os.Exit(0)
 }
 
 func isFeatureEnabled(name string) bool {
