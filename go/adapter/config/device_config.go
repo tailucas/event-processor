@@ -13,10 +13,15 @@ import (
 )
 
 type DeviceConfig struct {
-	HTTPClient   *http.Client
-	Host         string
-	Port         string
+	HTTPClient    *http.Client
+	Host          string
+	Port          string
 	haConfigCache map[string]cfg.HAConfig
+	configCache   map[string]cacheEntry
+}
+type cacheEntry struct {
+	at   time.Time
+	data interface{}
 }
 
 func New(host, port string) *DeviceConfig {
@@ -25,6 +30,7 @@ func New(host, port string) *DeviceConfig {
 		Host:          host,
 		Port:          port,
 		haConfigCache: make(map[string]cfg.HAConfig),
+		configCache:   make(map[string]cacheEntry),
 	}
 }
 
@@ -78,16 +84,33 @@ func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 }
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
-	resp, err := d.HTTPClient.Get(d.url(path, deviceKey))
+	body, err := d.cachedGet(path, deviceKey)
 	if err != nil {
 		return err
+	}
+	return json.Unmarshal(body, v)
+}
+
+func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, error) {
+	cacheKey := deviceKey + "/" + path
+	if e, ok := d.configCache[cacheKey]; ok {
+		if time.Since(e.at) <= time.Hour {
+			if b, ok := e.data.([]byte); ok {
+				return b, nil
+			}
+		}
+	}
+	resp, err := d.HTTPClient.Get(d.url(path, deviceKey))
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
 	body, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("http %d: %s", resp.StatusCode, string(body))
+		return nil, fmt.Errorf("http %d: %s", resp.StatusCode, string(body))
 	}
-	return json.Unmarshal(body, v)
+	d.configCache[cacheKey] = cacheEntry{at: time.Now(), data: body}
+	return body, nil
 }
 
 func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {

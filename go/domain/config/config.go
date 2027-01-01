@@ -110,6 +110,8 @@ func (o *OutputConfig) IsDeviceEnabled() bool {
 }
 
 func (h *HAConfig) DeviceIDs() []string {
-	if h.Device.IDs == nil { return nil }
+	if h.Device.IDs == nil {
+		return nil
+	}
 	return h.Device.IDs
 }

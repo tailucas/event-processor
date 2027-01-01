@@ -1,17 +1,16 @@
 package main
 
 import (
-	"github.com/getsentry/sentry-go"
 	"encoding/json"
+	"github.com/getsentry/sentry-go"
 	"log/slog"
 
-
+	amqp "github.com/rabbitmq/amqp091-go"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
-	ev "github.com/tailucas/event-processor/domain/event"
-	dev "github.com/tailucas/event-processor/domain/device"
 	cfg "github.com/tailucas/event-processor/domain/config"
-	amqp "github.com/rabbitmq/amqp091-go"
+	dev "github.com/tailucas/event-processor/domain/device"
+	ev "github.com/tailucas/event-processor/domain/event"
 )
 
 func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics, rd *dev.RingDiscovery) func(string, []byte, bool) {

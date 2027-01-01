@@ -7,8 +7,8 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
-	ev "github.com/tailucas/event-processor/domain/event"
 	dev "github.com/tailucas/event-processor/domain/device"
+	ev "github.com/tailucas/event-processor/domain/event"
 	"github.com/vmihailenco/msgpack/v5"
 )
 
