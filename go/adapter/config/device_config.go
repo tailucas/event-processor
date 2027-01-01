@@ -92,6 +92,9 @@ func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 }
 
 func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, error) {
+	if d.configCache == nil {
+		d.configCache = make(map[string]cacheEntry)
+	}
 	cacheKey := deviceKey + "/" + path
 	if e, ok := d.configCache[cacheKey]; ok {
 		if time.Since(e.at) <= time.Hour {
