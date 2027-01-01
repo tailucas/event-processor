@@ -4,7 +4,10 @@ import (
 	"context"
 	"sync"
 
+	"github.com/getsentry/sentry-go"
+
 	"log/slog"
+	"fmt"
 	"time"
 
 	"github.com/vmihailenco/msgpack/v5"
@@ -24,6 +27,11 @@ var (
 )
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
+	defer func() {
+		if r := recover(); r != nil {
+			sentry.CaptureException(fmt.Errorf("panic: %v", r))
+		}
+	}()
 	nowMs := time.Now().UnixMilli()
 	_ = nowMs
 	if e.Device == nil {
