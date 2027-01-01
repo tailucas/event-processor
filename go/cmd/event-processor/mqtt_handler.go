@@ -34,7 +34,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 		if topic == "homeassistant/status" {
 			return
 		}
-		if len(topic) >= 16 && topic[:16] == "homeassistant/" {
+		if len(topic) >= 14 && topic[:14] == "homeassistant/" {
 			var ha cfg.HAConfig
 			if err := json.Unmarshal(payload, &ha); err == nil {
 				dc.PutHaConfig(ha)
