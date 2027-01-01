@@ -286,6 +286,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 					Expiration:  "60000",
 				})
 				if err != nil {
+					if m := metrics.Default; m != nil {
+						m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
+					}
 					sentry.CaptureException(err)
 				}
 				if err == nil {
