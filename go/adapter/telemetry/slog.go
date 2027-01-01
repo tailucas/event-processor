@@ -5,6 +5,28 @@ import (
 	"log/slog"
 )
 
+// levelHandler filters records below minLevel before delegating.
+type levelHandler struct {
+	slog.Handler
+	minLevel slog.Level
+}
+
+func newLevelHandler(handler slog.Handler, minLevel slog.Level) slog.Handler {
+	return levelHandler{Handler: handler, minLevel: minLevel}
+}
+
+func (h levelHandler) Enabled(ctx context.Context, level slog.Level) bool {
+	return level >= h.minLevel && h.Handler.Enabled(ctx, level)
+}
+
+func (h levelHandler) WithAttrs(attrs []slog.Attr) slog.Handler {
+	return levelHandler{Handler: h.Handler.WithAttrs(attrs), minLevel: h.minLevel}
+}
+
+func (h levelHandler) WithGroup(name string) slog.Handler {
+	return levelHandler{Handler: h.Handler.WithGroup(name), minLevel: h.minLevel}
+}
+
 // teeHandler fans one record out to multiple handlers (stderr and OTLP).
 type teeHandler struct {
 	handlers []slog.Handler

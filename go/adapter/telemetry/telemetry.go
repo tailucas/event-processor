@@ -175,10 +175,12 @@ func metricExportInterval() time.Duration {
 }
 
 func installSlog(serviceName string, provider *sdkl.LoggerProvider) {
-	textHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: logLevel()})
+	level := logLevel()
+	textHandler := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: level})
 	handlers := []slog.Handler{textHandler}
 	if provider != nil {
-		handlers = append(handlers, otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(provider)))
+		otelHandler := otelslog.NewHandler(serviceName, otelslog.WithLoggerProvider(provider))
+		handlers = append(handlers, newLevelHandler(otelHandler, level))
 	}
 	slog.SetDefault(slog.New(newTeeHandler(handlers...)))
 }

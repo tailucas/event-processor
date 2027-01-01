@@ -117,7 +117,10 @@ examples.
   `metrics.port` (default 9400).
 - Go logs are bridged from `log/slog` to OTLP logs and still mirrored to stderr.
   The bridge lives in `go/adapter/telemetry` (`teeHandler` + `otelslog`), and
-  `slog.*Context` calls carry trace/span IDs. Custom OTel metrics are
+  `slog.*Context` calls carry trace/span IDs. `LOG_LEVEL` must filter both
+  sinks: `otelslog`/the SDK `BatchProcessor` accepts every level on its own, so
+  the OTel handler is wrapped in `levelHandler`; otherwise DEBUG records leak
+  into OTLP even when `LOG_LEVEL=info`. Custom OTel metrics are
   `event.queue_time`, `event.triggered` and `device_config.post.failures`
   (defined in `go/domain/event/otel_metrics.go` and `go/adapter/telemetry`).
 - `go test -race ./...` and `go vet ./...` are part of the verification gate.
