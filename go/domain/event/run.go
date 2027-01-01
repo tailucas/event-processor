@@ -153,7 +153,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	linkedOutputs, err := dc.FetchLinkedOutputs(deviceKey)
 	if err != nil || linkedOutputs == nil || len(linkedOutputs) == 0 {
 		slog.Warn("No output links found for active device", "device_description", deviceDesc)
-		if err != nil { sentry.CaptureException(err) }
+		if err != nil {
+			sentry.CaptureException(err)
+		}
 		return
 	}
 	slog.Info("Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))

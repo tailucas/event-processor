@@ -2,7 +2,6 @@ package device
 
 import (
 	"fmt"
-	"strings"
 
 	"github.com/tailucas/event-processor/domain/config"
 )
@@ -39,12 +38,3 @@ func (s *Sensor) UpdateFrom(common *Device) {
 	s.MessageType = common.MessageType
 }
 
-func capitalizeFully(s string) string {
-	parts := strings.Fields(s)
-	for i, p := range parts {
-		if len(p) > 0 {
-			parts[i] = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
-		}
-	}
-	return strings.Join(parts, " ")
-}

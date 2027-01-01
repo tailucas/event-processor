@@ -1,8 +1,8 @@
 package main
 
 import (
-	"fmt"
 	"encoding/json"
+	"fmt"
 	cfg "github.com/tailucas/event-processor/domain/config"
 	"log/slog"
 	"strings"

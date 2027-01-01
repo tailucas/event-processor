@@ -9,6 +9,8 @@ import (
 
 type Type string
 
+func (t Type) String() string { return string(t) }
+
 const (
 	TypeBase     Type = "base"
 	TypeCamera   Type = "camera"
@@ -48,19 +50,25 @@ func (d *Device) GetDeviceKey() string {
 	if d.DeviceKey != "" {
 		return d.DeviceKey
 	}
-	// simplified: no WordUtils
+	devType := d.GetDeviceType()
+	var key string
 	if d.DeviceLabel != "" {
 		if d.Location != "" {
-			return d.Location + " " + d.DeviceLabel
+			key = capitalizeFully(d.Location + " " + d.DeviceLabel)
+		} else {
+			key = d.DeviceLabel
 		}
-		return d.DeviceLabel
-	}
-	if d.DeviceType != "" {
-		if d.Location != "" {
-			return d.Location + " " + d.DeviceType
+	} else if devType != "" {
+		loc := d.Location
+		if loc == "" {
+			loc = "null"
 		}
+		key = capitalizeFully(loc + " " + devType)
+	} else {
+		key = ""
 	}
-	return ""
+	d.DeviceKey = key
+	return key
 }
 
 func (d *Device) GetDeviceLabel() string {
@@ -74,7 +82,14 @@ func (d *Device) GetDeviceType() string {
 	if d.DeviceType != "" {
 		return d.DeviceType
 	}
-	return string(d.GetType())
+	legacyType := d.GetType().String()
+	// Java logs warning; keep parity-ish
+	_ = legacyType
+	t := d.GetType()
+	if t == TypeBase {
+		return "base"
+	}
+	return strings.ToLower(string(t))
 }
 
 func (d *Device) GetTypeName() string { return d.Type }
@@ -82,7 +97,7 @@ func (d *Device) GetType() Type {
 	if d.Type == "" {
 		return TypeBase
 	}
-	t := d.Type
+	t := strings.ToLower(d.Type)
 	if len(t) >= 8 && t[len(t)-8:] == "detector" {
 		return TypeDetector
 	}
@@ -97,12 +112,15 @@ func (d *Device) GetType() Type {
 		return TypeDetector
 	case "sensor":
 		return TypeSensor
+	case "base":
+		return TypeBase
+	default:
+		panic("IllegalStateException: " + d.Type)
 	}
-	return TypeBase
 }
 
 func (d *Device) IsHeartbeat() bool {
-	return d.MessageType == "heartbeat"
+	return strings.EqualFold(d.MessageType, "heartbeat")
 }
 
 func (d *Device) GetTimestamp() time.Time {
@@ -114,6 +132,8 @@ func (d *Device) GetTimestamp() time.Time {
 
 func (d *Device) GetDeviceByType() *Device {
 	switch d.GetType() {
+	case TypeBase:
+		return d
 	case TypeCamera:
 		c := *d
 		return &c
@@ -121,23 +141,12 @@ func (d *Device) GetDeviceByType() *Device {
 		dd := *d
 		return &dd
 	default:
-		return d
+		return nil
 	}
 }
 
 func (d *Device) WouldTriggerOutput(ic *config.InputConfig) bool {
-	// minimal: detector active states
-	switch d.GetType() {
-	case TypeDetector:
-		st := strings.ToLower(d.State)
-		return st == "active" || st == "on" || st == "triggered"
-	case TypeCamera:
-		return len(d.Image) > 0
-	case TypeSensor:
-		// simplified: active flag not tracked; treat sample presence
-		return d.SampleValue != nil
-	}
-	return false
+	panic("UnsupportedOperationException: Missing override on 'wouldTriggerOutput'")
 }
 
 func (d *Device) IsActive() bool {
@@ -158,4 +167,33 @@ func (d *Device) GetTriggerStateDescription() string {
 		return "unspecified"
 	}
 	return d.TriggerStateDescription
+}
+
+func (d *Device) lastTriggered() time.Time { panic("UnsupportedOperationException: Missing override on 'lastTriggered'") }
+func (d *Device) triggerGroup() []*Device { panic("UnsupportedOperationException: Missing override on 'triggerGroup'") }
+func (d *Device) GetImage() []byte {
+	if d.Image == nil { return nil }
+	cp := make([]byte, len(d.Image))
+	copy(cp, d.Image)
+	return cp
+}
+
+func capitalizeFully(s string) string {
+	parts := strings.Fields(s)
+	for i, p := range parts {
+		if len(p) > 0 {
+			parts[i] = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+func (d *Device) GetUptimeSeconds() int64 {
+	if d.Timestamp == nil || d.Uptime == nil {
+		return 0
+	}
+	return *d.Timestamp - int64(*d.Uptime)
+}
+func (d *Device) String() string {
+	return "Device [device_key=" + d.GetDeviceKey() + ", device_id=" + d.DeviceID + ", device_label=" + d.DeviceLabel + ", location=" + d.Location + "]"
 }
