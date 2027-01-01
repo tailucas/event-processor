@@ -2,6 +2,7 @@ package device
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,7 +21,7 @@ var (
 
 // Remember records that parent asked deviceKey for a snapshot.
 func RememberSnapshot(deviceKey string, parent context.Context) {
-	if deviceKey == "" || parent == nil {
+	if strings.TrimSpace(deviceKey) == "" || parent == nil {
 		return
 	}
 	snapshotMu.Lock()
@@ -30,7 +31,7 @@ func RememberSnapshot(deviceKey string, parent context.Context) {
 
 // Poll takes the request context recorded for one device.
 func PollSnapshot(deviceKey string) context.Context {
-	if deviceKey == "" {
+	if strings.TrimSpace(deviceKey) == "" {
 		return nil
 	}
 	snapshotMu.Lock()

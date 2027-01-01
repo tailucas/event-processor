@@ -3,26 +3,27 @@ package device
 import (
 	"context"
 	"testing"
-	"time"
 )
 
-func TestSnapshotRequests(t *testing.T) {
+func TestSnapshotRequestsJava(t *testing.T) {
 	ClearSnapshotRequests()
 	ctx := context.Background()
-	RememberSnapshot("cam1", ctx)
-	got := PollSnapshot("cam1")
-	if got == nil {
-		t.Fatal("expected context")
+	RememberSnapshot("cam-1", ctx)
+	if linked := PollSnapshot("cam-1"); linked == nil {
+		t.Fatal("first")
 	}
-	if PollSnapshot("cam1") != nil {
+	if PollSnapshot("cam-1") != nil {
 		t.Fatal("one-shot")
 	}
-	// expired
-	RememberSnapshot("cam2", ctx)
-	// manipulate time not possible; just ensure nil after clear
-	ClearSnapshotRequests()
-	if PollSnapshot("cam2") != nil {
-		t.Fatal("cleared")
+	RememberSnapshot("cam-1", ctx)
+	_ = PollSnapshot("cam-1")
+	RememberSnapshot("cam-2", ctx)
+	if PollSnapshot("cam-1") != nil {
+		t.Fatal("other device")
 	}
-	_ = time.Second
+	RememberSnapshot("", ctx)
+	RememberSnapshot("  ", ctx)
+	if PollSnapshot("") != nil || PollSnapshot("  ") != nil {
+		t.Fatal("blank")
+	}
 }
