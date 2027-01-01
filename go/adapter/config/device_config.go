@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"sync"
 	"time"
 
 	cfg "github.com/tailucas/event-processor/domain/config"
@@ -16,6 +17,7 @@ type DeviceConfig struct {
 	HTTPClient    *http.Client
 	Host          string
 	Port          string
+	mu            sync.Mutex
 	haConfigCache map[string]cfg.HAConfig
 	configCache   map[string]cacheEntry
 }
@@ -77,11 +79,21 @@ func (d *DeviceConfig) FetchOutputDeviceConfig(deviceKey string) (*cfg.OutputCon
 }
 
 func (d *DeviceConfig) PutHaConfig(ha cfg.HAConfig) {
+	if ha.Device == nil {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.haConfigCache == nil {
+		d.haConfigCache = make(map[string]cfg.HAConfig)
+	}
 	for _, id := range ha.Device.IDs {
 		d.haConfigCache[id] = ha
 	}
 }
 func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if v, ok := d.haConfigCache[deviceID]; ok {
 		cp := v
 		return &cp
@@ -90,6 +102,8 @@ func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 }
 
 func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
 	if d.configCache == nil {
 		return
 	}
@@ -123,17 +137,18 @@ func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 }
 
 func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, int, error) {
+	cacheKey := deviceKey + "/" + path
+	d.mu.Lock()
 	if d.configCache == nil {
 		d.configCache = make(map[string]cacheEntry)
 	}
-	cacheKey := deviceKey + "/" + path
-	if e, ok := d.configCache[cacheKey]; ok {
-		if time.Since(e.at) <= time.Hour {
-			if b, ok := e.data.([]byte); ok {
-				return b, 200, nil
-			}
+	if e, ok := d.configCache[cacheKey]; ok && time.Since(e.at) <= time.Hour {
+		if b, ok := e.data.([]byte); ok {
+			d.mu.Unlock()
+			return b, 200, nil
 		}
 	}
+	d.mu.Unlock()
 	resp, err := d.HTTPClient.Get(d.url(path, deviceKey))
 	if err != nil {
 		return nil, 0, err
@@ -143,7 +158,9 @@ func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, int, error) {
 	if resp.StatusCode/100 != 2 {
 		return body, resp.StatusCode, nil
 	}
+	d.mu.Lock()
 	d.configCache[cacheKey] = cacheEntry{at: time.Now(), data: body}
+	d.mu.Unlock()
 	return body, resp.StatusCode, nil
 }
 

@@ -43,59 +43,63 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 	}
 	go func() {
 		for d := range msgs {
-			defer func() {
-				if r := recover(); r != nil {
-					if m != nil {
-						m.PostMetric("error", nil, map[string]string{"class": "RabbitMq", "exception": fmt.Sprint(r)})
-					}
-					sentry.CaptureException(fmt.Errorf("panic: %v", r))
-					slog.Error("RabbitMQ consumer panic", "err", r)
-				}
-			}()
-			if m != nil {
-				m.PostMetric("message", nil, map[string]string{"type": "rabbitmq"})
-			}
-			var state dev.State
-			traceparent := ""
-			baggage := ""
-			if d.Headers != nil {
-				if v, ok := d.Headers["traceparent"]; ok {
-					traceparent = fmt.Sprint(v)
-				}
-				if v, ok := d.Headers["baggage"]; ok {
-					baggage = fmt.Sprint(v)
-				}
-			}
-			if err := msgpack.Unmarshal(d.Body, &state); err != nil {
-				slog.Error("rabbit unmarshal", "err", err)
-				sentry.CaptureException(err)
-				continue
-			}
-			if state.GetTraceparent() != "" {
-				traceparent = state.GetTraceparent()
-			}
-			if state.GetBaggage() != "" {
-				baggage = state.GetBaggage()
-			}
-			inputs := state.GetInputs()
-			if inputs == nil {
-				slog.Warn("No inputs provided in device update", "source", d.RoutingKey)
-				continue
-			}
-			for _, device := range inputs {
-				typed := device.GetDeviceByType()
-				e := &ev.Event{
-					Conn: conn,
-					ChannelFactory: func() (ev.TriggerPublisher, error) {
-						return conn.Channel()
-					},
-					Source:      d.RoutingKey,
-					Device:      typed,
-					Traceparent: traceparent,
-					Baggage:     baggage,
-				}
-				e.Run(dc)
-			}
+			handleRabbitMessage(conn, dc, m, d)
 		}
 	}()
+}
+
+func handleRabbitMessage(conn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics, d amqp.Delivery) {
+	defer func() {
+		if r := recover(); r != nil {
+			if m != nil {
+				m.PostMetric("error", nil, map[string]string{"class": "RabbitMq", "exception": fmt.Sprint(r)})
+			}
+			sentry.CaptureException(fmt.Errorf("panic: %v", r))
+			slog.Error("RabbitMQ consumer panic", "err", r)
+		}
+	}()
+	if m != nil {
+		m.PostMetric("message", nil, map[string]string{"type": "rabbitmq"})
+	}
+	var state dev.State
+	traceparent := ""
+	baggage := ""
+	if d.Headers != nil {
+		if v, ok := d.Headers["traceparent"]; ok {
+			traceparent = fmt.Sprint(v)
+		}
+		if v, ok := d.Headers["baggage"]; ok {
+			baggage = fmt.Sprint(v)
+		}
+	}
+	if err := msgpack.Unmarshal(d.Body, &state); err != nil {
+		slog.Error("rabbit unmarshal", "err", err)
+		sentry.CaptureException(err)
+		return
+	}
+	if state.GetTraceparent() != "" {
+		traceparent = state.GetTraceparent()
+	}
+	if state.GetBaggage() != "" {
+		baggage = state.GetBaggage()
+	}
+	inputs := state.GetInputs()
+	if inputs == nil {
+		slog.Warn("No inputs provided in device update", "source", d.RoutingKey)
+		return
+	}
+	for _, device := range inputs {
+		typed := device.GetDeviceByType()
+		e := &ev.Event{
+			Conn: conn,
+			ChannelFactory: func() (ev.TriggerPublisher, error) {
+				return conn.Channel()
+			},
+			Source:      d.RoutingKey,
+			Device:      typed,
+			Traceparent: traceparent,
+			Baggage:     baggage,
+		}
+		e.Run(dc)
+	}
 }
