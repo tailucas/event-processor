@@ -357,6 +357,9 @@ func (r *Ring) ReportEvent() {
 }
 
 func (ds *DeviceState) RecordRing(r *Ring) {
+	if r == nil || r.DeviceId == "" {
+		return
+	}
 	hc := r.GetDiscoveredConfig()
 	discoveredLabel := ""
 	discoveredModel := ""
@@ -369,6 +372,7 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 		Component:        r.ComponentName,
 		LocationID:       r.ComponentId,
 		Label:            discoveredLabel,
+		// fallback applied below
 		Model:            discoveredModel,
 		Availability:     "",
 		DeviceReportedAt: r.LastUpdate,
@@ -408,6 +412,7 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 	if r.FirmwareStatus != "" {
 		snap.FirmwareStatus = r.FirmwareStatus
 	}
+	if snap.Label == "" { snap.Label = r.DeviceId }
 	ds.MergeSnapshot(snap)
 }
 
