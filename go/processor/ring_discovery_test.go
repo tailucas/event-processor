@@ -9,9 +9,9 @@ import (
 )
 
 type mockPD struct {
-	mu       sync.Mutex
-	triggers int
-	resolves int
+	mu        sync.Mutex
+	triggers  int
+	resolves  int
 	lastDedup string
 }
 

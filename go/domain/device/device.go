@@ -149,11 +149,13 @@ func (d *Device) IsActive() bool {
 
 func (d *Device) CarriesEvent() bool { return false }
 
-func (d *Device) GetGroupName() string { return d.GroupName }
-func (d *Device) GetLocation() string { return d.Location }
+func (d *Device) GetGroupName() string   { return d.GroupName }
+func (d *Device) GetLocation() string    { return d.Location }
 func (d *Device) GetMessageType() string { return d.MessageType }
 
 func (d *Device) GetTriggerStateDescription() string {
-	if d.TriggerStateDescription == "" { return "unspecified" }
+	if d.TriggerStateDescription == "" {
+		return "unspecified"
+	}
 	return d.TriggerStateDescription
 }

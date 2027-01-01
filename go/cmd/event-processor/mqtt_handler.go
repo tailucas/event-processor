@@ -1,16 +1,16 @@
 package main
 
 import (
-	"strings"
-	cfg "github.com/tailucas/event-processor/domain/config"
 	"encoding/json"
+	cfg "github.com/tailucas/event-processor/domain/config"
 	"log/slog"
+	"strings"
 
+	amqp "github.com/rabbitmq/amqp091-go"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
-	ev "github.com/tailucas/event-processor/domain/event"
 	dev "github.com/tailucas/event-processor/domain/device"
-	amqp "github.com/rabbitmq/amqp091-go"
+	ev "github.com/tailucas/event-processor/domain/event"
 )
 
 func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics, rd *dev.RingDiscovery, devices *dev.DeviceState) func(string, []byte, bool) {
@@ -44,8 +44,12 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			baggage := ""
 			if payload[0] == '{' {
 				_ = json.Unmarshal(payload, &raw)
-				if v, ok := raw["traceparent"].(string); ok { traceparent = v }
-				if v, ok := raw["baggage"].(string); ok { baggage = v }
+				if v, ok := raw["traceparent"].(string); ok {
+					traceparent = v
+				}
+				if v, ok := raw["baggage"].(string); ok {
+					baggage = v
+				}
 			}
 			var ring dev.Ring
 			if payload[0] == '{' {
@@ -148,6 +152,8 @@ func isText(payload []byte) bool {
 }
 
 func capitalize(s string) string {
-	if s == "" { return s }
+	if s == "" {
+		return s
+	}
 	return strings.ToUpper(s[:1]) + s[1:]
 }

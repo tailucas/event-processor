@@ -8,8 +8,8 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"syscall"
 	"strconv"
+	"syscall"
 	"time"
 
 	"github.com/getsentry/sentry-go"
@@ -27,8 +27,8 @@ import (
 	onepassword "github.com/tailucas/event-processor/adapter/secrets/onepassword"
 	"github.com/tailucas/event-processor/adapter/telemetry"
 	dev "github.com/tailucas/event-processor/domain/device"
-	"github.com/tailucas/event-processor/processor"
 	ev "github.com/tailucas/event-processor/domain/event"
+	"github.com/tailucas/event-processor/processor"
 
 	"google.golang.org/grpc"
 )

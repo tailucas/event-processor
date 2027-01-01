@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	config "github.com/tailucas/event-processor/domain/config"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
+	config "github.com/tailucas/event-processor/domain/config"
 )
 
 var RingDeviceConfig *configadapter.DeviceConfig
@@ -16,56 +16,62 @@ var RingDeviceState *DeviceState
 
 type Ring struct {
 	// inconsistent casing preserved from Java
-	ArmedBy     string `json:"ArmedBy" msgpack:"ArmedBy"`
-	ArmedTime   string `json:"ArmedTime" msgpack:"ArmedTime"`
-	DisarmedBy  string `json:"DisarmedBy" msgpack:"DisarmedBy"`
+	ArmedBy      string `json:"ArmedBy" msgpack:"ArmedBy"`
+	ArmedTime    string `json:"ArmedTime" msgpack:"ArmedTime"`
+	DisarmedBy   string `json:"DisarmedBy" msgpack:"DisarmedBy"`
 	DisarmedTime string `json:"DisarmedTime" msgpack:"DisarmedTime"`
 
-	AcStatus          string  `json:"acStatus" msgpack:"acStatus"`
-	AlarmState        string  `json:"alarmState" msgpack:"alarmState"`
-	AlarmClearedBy    string  `json:"alarmClearedBy" msgpack:"alarmClearedBy"`
-	AlarmClearedTime  string  `json:"alarmClearedTime" msgpack:"alarmClearedTime"`
-	AuxBatteryLevel   string  `json:"auxBatteryLevel" msgpack:"auxBatteryLevel"`
-	AuxBatteryStatus  string  `json:"auxBatteryStatus" msgpack:"auxBatteryStatus"`
-	BatteryLevel      *int    `json:"batteryLevel" msgpack:"batteryLevel"`
-	BatteryStatus     string  `json:"batteryStatus" msgpack:"batteryStatus"`
-	BatteryLife       *int    `json:"batteryLife" msgpack:"batteryLife"`
-	BatteryLife2      *int    `json:"batteryLife2" msgpack:"batteryLife2"`
-	Brightness        float64 `json:"brightness" msgpack:"brightness"`
-	Chirps            string  `json:"chirps" msgpack:"chirps"`
-	CommStatus        string  `json:"commStatus" msgpack:"commStatus"`
-	EntrySecondsLeft  string  `json:"entrySecondsLeft" msgpack:"entrySecondsLeft"`
-	ExitSecondsLeft   string  `json:"exitSecondsLeft" msgpack:"exitSecondsLeft"`
-	FirmwareStatus    string  `json:"firmwareStatus" msgpack:"firmwareStatus"`
-	LastArmedBy       string  `json:"lastArmedBy" msgpack:"lastArmedBy"`
-	LastArmedTime     string  `json:"lastArmedTime" msgpack:"lastArmedTime"`
-	LastDisarmedBy    string  `json:"lastDisarmedBy" msgpack:"lastDisarmedBy"`
-	LastDisarmedTime  string  `json:"lastDisarmedTime" msgpack:"lastDisarmedTime"`
-	LastCommTime      string  `json:"lastCommTime" msgpack:"lastCommTime"`
-	LastUpdate        string  `json:"lastUpdate" msgpack:"lastUpdate"`
-	LinkQuality       string  `json:"linkQuality" msgpack:"linkQuality"`
-	MaxVolume         float64 `json:"maxVolume" msgpack:"maxVolume"`
-	PowerSave         string  `json:"powerSave" msgpack:"powerSave"`
-	SerialNumber      string  `json:"serialNumber" msgpack:"serialNumber"`
-	TamperStatus      string  `json:"tamperStatus" msgpack:"tamperStatus"`
-	TargetState       string  `json:"targetState" msgpack:"targetState"`
-	Volume            float64 `json:"volume" msgpack:"volume"`
-	WirelessSignal    *int    `json:"wirelessSignal" msgpack:"wirelessSignal"`
-	WirelessNetwork   string  `json:"wirelessNetwork" msgpack:"wirelessNetwork"`
-	Image             []byte  `json:"image" msgpack:"image"`
-	MessageType       string  `json:"message_type" msgpack:"message_type"`
+	AcStatus         string  `json:"acStatus" msgpack:"acStatus"`
+	AlarmState       string  `json:"alarmState" msgpack:"alarmState"`
+	AlarmClearedBy   string  `json:"alarmClearedBy" msgpack:"alarmClearedBy"`
+	AlarmClearedTime string  `json:"alarmClearedTime" msgpack:"alarmClearedTime"`
+	AuxBatteryLevel  string  `json:"auxBatteryLevel" msgpack:"auxBatteryLevel"`
+	AuxBatteryStatus string  `json:"auxBatteryStatus" msgpack:"auxBatteryStatus"`
+	BatteryLevel     *int    `json:"batteryLevel" msgpack:"batteryLevel"`
+	BatteryStatus    string  `json:"batteryStatus" msgpack:"batteryStatus"`
+	BatteryLife      *int    `json:"batteryLife" msgpack:"batteryLife"`
+	BatteryLife2     *int    `json:"batteryLife2" msgpack:"batteryLife2"`
+	Brightness       float64 `json:"brightness" msgpack:"brightness"`
+	Chirps           string  `json:"chirps" msgpack:"chirps"`
+	CommStatus       string  `json:"commStatus" msgpack:"commStatus"`
+	EntrySecondsLeft string  `json:"entrySecondsLeft" msgpack:"entrySecondsLeft"`
+	ExitSecondsLeft  string  `json:"exitSecondsLeft" msgpack:"exitSecondsLeft"`
+	FirmwareStatus   string  `json:"firmwareStatus" msgpack:"firmwareStatus"`
+	LastArmedBy      string  `json:"lastArmedBy" msgpack:"lastArmedBy"`
+	LastArmedTime    string  `json:"lastArmedTime" msgpack:"lastArmedTime"`
+	LastDisarmedBy   string  `json:"lastDisarmedBy" msgpack:"lastDisarmedBy"`
+	LastDisarmedTime string  `json:"lastDisarmedTime" msgpack:"lastDisarmedTime"`
+	LastCommTime     string  `json:"lastCommTime" msgpack:"lastCommTime"`
+	LastUpdate       string  `json:"lastUpdate" msgpack:"lastUpdate"`
+	LinkQuality      string  `json:"linkQuality" msgpack:"linkQuality"`
+	MaxVolume        float64 `json:"maxVolume" msgpack:"maxVolume"`
+	PowerSave        string  `json:"powerSave" msgpack:"powerSave"`
+	SerialNumber     string  `json:"serialNumber" msgpack:"serialNumber"`
+	TamperStatus     string  `json:"tamperStatus" msgpack:"tamperStatus"`
+	TargetState      string  `json:"targetState" msgpack:"targetState"`
+	Volume           float64 `json:"volume" msgpack:"volume"`
+	WirelessSignal   *int    `json:"wirelessSignal" msgpack:"wirelessSignal"`
+	WirelessNetwork  string  `json:"wirelessNetwork" msgpack:"wirelessNetwork"`
+	Image            []byte  `json:"image" msgpack:"image"`
+	MessageType      string  `json:"message_type" msgpack:"message_type"`
 
 	// derived from topic
-	ComponentId   string `json:"-"`
-	ComponentName string `json:"-"`
-	DeviceId      string `json:"-"`
-	MqttTopic     string `json:"-"`
-	State         string `json:"-"`
-	UpdateType    string `json:"-"`
-	UpdateSubject string `json:"-"`
-	HAConfig      *config.HAConfig `json:"-"`
-	TriggerStateDescription string `json:"-"`
+	ComponentId             string           `json:"-"`
+	ComponentName           string           `json:"-"`
+	DeviceId                string           `json:"-"`
+	MqttTopic               string           `json:"-"`
+	State                   string           `json:"-"`
+	UpdateType              string           `json:"-"`
+	UpdateSubject           string           `json:"-"`
+	HAConfig                *config.HAConfig `json:"-"`
+	TriggerStateDescription string           `json:"-"`
 }
+
+const (
+	RingBatteryLevelMetric  = "ring_battery_level"
+	RingWirelessSignalMetric = "ring_wireless_signal"
+	RingBatteryLifeMetric   = "ring_battery_life"
+)
 
 var ringTriggers = map[string]bool{
 	"alarm":   true,
@@ -179,15 +185,15 @@ func (r *Ring) GetDeviceType() string {
 	return r.UpdateSubject
 }
 func (r *Ring) GetMessageType() string { return r.MessageType }
-func (r *Ring) GetGroupName() string  { return "Ring" }
-func (r *Ring) GetLocation() string   { return "" }
+func (r *Ring) GetGroupName() string   { return "Ring" }
+func (r *Ring) GetLocation() string    { return "" }
 func (r *Ring) GetTriggerStateDescription() string {
 	if r.TriggerStateDescription == "" {
 		return "unspecified"
 	}
 	return r.TriggerStateDescription
 }
-func (r *Ring) GetType() Type { return TypeBase }
+func (r *Ring) GetType() Type  { return TypeBase }
 func (r *Ring) IsActive() bool { return false }
 func (r *Ring) IsHeartbeat() bool {
 	switch r.UpdateType {
@@ -238,18 +244,19 @@ func (r *Ring) WouldTriggerOutput(cfg *config.InputConfig) bool {
 
 func (r *Ring) ReportEvent() {
 	eventTags := map[string]string{
-		"ring_component_id":    tagValue(r.ComponentId),
-		"ring_component_name":  tagValue(r.ComponentName),
-		"ring_device_id":       tagValue(r.DeviceId),
-		"ring_update_type":     tagValue(r.UpdateType),
-		"ring_update_subject":  tagValue(r.UpdateSubject),
-		"ring_state":           tagValue(r.State),
-		"ring_message_type":    tagValue(r.MessageType),
+		"ring_component_id":   tagValue(r.ComponentId),
+		"ring_component_name": tagValue(r.ComponentName),
+		"ring_device_id":      tagValue(r.DeviceId),
+		"ring_update_type":    tagValue(r.UpdateType),
+		"ring_update_subject": tagValue(r.UpdateSubject),
+		"ring_state":          tagValue(r.State),
+		"ring_message_type":   tagValue(r.MessageType),
 	}
 	slog.Info("Ring event", "ring_topic", tagValue(r.MqttTopic), "ring_event", eventTags)
 	if m := metrics.Default; m != nil {
 		m.PostMetric("ring_event", nil, eventTags)
 	}
+	r.postHealthMetrics()
 	if RingDeviceState != nil {
 		RingDeviceState.RecordRing(r)
 	}
@@ -308,6 +315,51 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 		snap.FirmwareStatus = r.FirmwareStatus
 	}
 	ds.MergeSnapshot(snap)
+}
+
+func (r *Ring) postHealthMetrics() {
+	healthTags := map[string]string{
+		"input_label":          tagValue(r.discoveredDeviceLabel()),
+		"ring_device_id":       tagValue(r.DeviceId),
+		"ring_component_name":  tagValue(r.ComponentName),
+	}
+	if r.BatteryLevel != nil {
+		v := float64(*r.BatteryLevel)
+		if m := metrics.Default; m != nil {
+			m.PostMetric(RingBatteryLevelMetric, &v, healthTags)
+		}
+	}
+	r.postBatteryLife("1", r.BatteryLife, healthTags)
+	r.postBatteryLife("2", r.BatteryLife2, healthTags)
+	if r.WirelessSignal != nil {
+		v := float64(*r.WirelessSignal)
+		if m := metrics.Default; m != nil {
+			m.PostMetric(RingWirelessSignalMetric, &v, healthTags)
+		}
+	}
+}
+
+func (r *Ring) postBatteryLife(slot string, value *int, healthTags map[string]string) {
+	if value == nil || *value <= 0 {
+		return
+	}
+	tags := map[string]string{}
+	for k, v := range healthTags {
+		tags[k] = v
+	}
+	tags["slot"] = slot
+	v := float64(*value)
+	if m := metrics.Default; m != nil {
+		m.PostMetric(RingBatteryLifeMetric, &v, tags)
+	}
+}
+
+func (r *Ring) discoveredDeviceLabel() string {
+	hc := r.GetDiscoveredConfig()
+	if hc == nil || hc.Device == nil {
+		return ""
+	}
+	return hc.Device.Name
 }
 
 func tagValue(v string) string {

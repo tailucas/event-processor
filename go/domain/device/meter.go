@@ -16,8 +16,8 @@ type Meter struct {
 }
 
 func (m *Meter) GetDeviceType() string { return "meter" }
-func (m *Meter) GetType() Type { return TypeMeter }
-func (m *Meter) IsActive() bool { return false }
+func (m *Meter) GetType() Type         { return TypeMeter }
+func (m *Meter) IsActive() bool        { return false }
 func (m *Meter) WouldTriggerOutput(ic *config.InputConfig) bool {
 	if RingDeviceConfig == nil {
 		return false
