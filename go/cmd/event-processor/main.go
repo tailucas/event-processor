@@ -43,6 +43,13 @@ func main() {
 	if os.Getenv("CONFIG_HOST") == "" { dc.Host = "localhost" }
 	if os.Getenv("CONFIG_HOST_PORT") == "" { dc.Port = "8085" }
 
+	mqttHost := os.Getenv("MQTT_SERVER_ADDRESS")
+	if mqttHost == "" { mqttHost = "localhost" }
+	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), cfg.AppName)
+	if mqttClient != nil {
+		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m))
+	}
+
 	srv := grpc.NewServer()
 	grpcadapter.NewServer(devices, amqpConn, dc).Register(srv)
 
