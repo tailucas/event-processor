@@ -38,6 +38,7 @@ type Device struct {
 	Type           string   `json:"type" msgpack:"type"`
 	Timestamp      *int64   `json:"timestamp" msgpack:"timestamp"`
 	Uptime         *int     `json:"uptime" msgpack:"uptime"`
+	Active         *bool    `json:"active" msgpack:"active"`
 	// runtime
 	Config                  interface{} `json:"-" msgpack:"-"`
 	TriggerStateDescription string      `json:"-" msgpack:"-"`
@@ -137,4 +138,11 @@ func (d *Device) WouldTriggerOutput(ic *config.InputConfig) bool {
 		return d.SampleValue != nil
 	}
 	return false
+}
+
+func (d *Device) IsActive() bool {
+	if d.Active == nil {
+		return false
+	}
+	return *d.Active
 }

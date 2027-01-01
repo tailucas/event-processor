@@ -2,6 +2,7 @@ package event
 
 import (
 	"context"
+	"sync"
 
 	"log/slog"
 	"time"
@@ -18,6 +19,8 @@ var (
 	triggerLatchHistory  = dev.NewTriggerHistory()
 	triggerMultiHistory  = dev.NewTriggerHistory()
 	triggerOutputHistory = dev.NewTriggerHistory()
+	recentEscalations    = make(map[string]string)
+	recentEscalationsMu  sync.Mutex
 )
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
@@ -46,6 +49,22 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		if dc != nil {
 			_ = dc.PostDeviceInfo(e.Device)
 		}
+		// Heartbeats carry current device state. If a Sensor reports inactive
+		// and was previously triggering, reset trigger state and resolve escalation.
+		if e.Device.GetType() == dev.TypeSensor {
+			wasActivelyTriggering := triggerLatchHistory.GetTriggeredDuration(deviceKey) != nil
+			if wasActivelyTriggering && !e.Device.IsActive() {
+				slog.Info("Heartbeat indicates device is no longer active, resetting trigger state", "device_description", deviceDesc)
+				triggerLatchHistory.UnTriggered(deviceKey)
+				recentEscalationsMu.Lock()
+				escalationKey := recentEscalations[deviceKey]
+				delete(recentEscalations, deviceKey)
+				recentEscalationsMu.Unlock()
+				if escalationKey != "" && PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
+					_, _ = PagerDutyGlobal.Resolve(context.Background(), escalationKey)
+				}
+			}
+		}
 		if !carriesEvent(e.Device) {
 			return
 		}
@@ -62,6 +81,16 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	if !e.Device.WouldTriggerOutput(deviceConfig) {
 		triggerLatchHistory.UnTriggered(deviceKey)
+		recentEscalationsMu.Lock()
+		escalationKey := recentEscalations[deviceKey]
+		delete(recentEscalations, deviceKey)
+		recentEscalationsMu.Unlock()
+		if escalationKey != "" {
+			slog.Info("Device no longer requires escalation", "device_description", deviceDesc)
+			if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
+				_, _ = PagerDutyGlobal.Resolve(context.Background(), escalationKey)
+			}
+		}
 		slog.Debug("Device does not trigger any outputs based on current configuration or state", "device_description", deviceDesc)
 		return
 	}
@@ -147,10 +176,18 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	// escalation
 	if deviceConfig.ActivationEscalation != nil {
 		if triggerLatchHistory.IsTriggeredFor(deviceKey, *deviceConfig.ActivationEscalation) {
-			slog.Warn("Device has been triggered beyond escalation threshold, requires escalation", "device_description", deviceDesc, "activation_escalation", *deviceConfig.ActivationEscalation)
-			if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
+			recentEscalationsMu.Lock()
+			_, already := recentEscalations[deviceKey]
+			recentEscalationsMu.Unlock()
+			if !already {
+				slog.Warn("Device has been triggered beyond escalation threshold, requires escalation", "device_description", deviceDesc, "activation_escalation", *deviceConfig.ActivationEscalation)
 				dupeKey := AppNameGlobal + "-" + deviceKey
-				_, _ = PagerDutyGlobal.Trigger(context.Background(), dupeKey, deviceDesc+" escalation", DeviceNameGlobal, "critical")
+				if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
+					_, _ = PagerDutyGlobal.Trigger(context.Background(), dupeKey, deviceDesc+" escalation", DeviceNameGlobal, "critical")
+				}
+				recentEscalationsMu.Lock()
+				recentEscalations[deviceKey] = dupeKey
+				recentEscalationsMu.Unlock()
 			}
 		}
 	}

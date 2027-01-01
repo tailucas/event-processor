@@ -8,8 +8,8 @@ import (
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/test/bufconn"
 
-	gen "github.com/tailucas/event-processor/internal/grpc/gen"
 	dev "github.com/tailucas/event-processor/domain/device"
+	gen "github.com/tailucas/event-processor/internal/grpc/gen"
 )
 
 func TestPingAndGetDevices(t *testing.T) {

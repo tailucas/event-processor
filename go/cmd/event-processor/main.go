@@ -31,12 +31,12 @@ import (
 )
 
 var (
-	credsProvider     *onepassword.Provider
-	pagerDuty         *pd.Client
-	pagerDutyKey      string
-	appName           string
-	deviceName        string
-	featureFlagCache  = make(map[string]bool)
+	credsProvider    *onepassword.Provider
+	pagerDuty        *pd.Client
+	pagerDutyKey     string
+	appName          string
+	deviceName       string
+	featureFlagCache = make(map[string]bool)
 )
 
 func main() {
