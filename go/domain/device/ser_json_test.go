@@ -2,6 +2,8 @@ package device
 
 import (
 	"encoding/json"
+
+	"github.com/vmihailenco/msgpack/v5"
 	"testing"
 )
 
@@ -35,5 +37,39 @@ func TestSerJSON(t *testing.T) {
 	}
 	if m2["is_output"] != false {
 		t.Fatalf("is_output=%v", m2["is_output"])
+	}
+}
+
+func TestRingSnapshotSerializesEventDetail(t *testing.T) {
+	r := &Ring{}
+	r.SetMqttTopic("ring/comp/camera/dev-1/snapshot/image", "payload")
+	r.SetBinaryPayload([]byte{0xFF, 0xD8, 0xFF})
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if m["event_detail"] != "snapshot" {
+		t.Fatalf("event_detail=%v", m["event_detail"])
+	}
+	if m["device_key"] != "dev-1" || m["device_type"] != "snapshot" {
+		t.Fatalf("wire=%v", m)
+	}
+	if m["state"] != nil {
+		t.Fatalf("state should be omitted: %v", m["state"])
+	}
+	mb, err := msgpack.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mm map[string]interface{}
+	if err := msgpack.Unmarshal(mb, &mm); err != nil {
+		t.Fatal(err)
+	}
+	if mm["event_detail"] != "snapshot" {
+		t.Fatalf("msgpack event_detail=%v", mm["event_detail"])
 	}
 }

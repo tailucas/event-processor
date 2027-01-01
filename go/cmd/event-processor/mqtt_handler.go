@@ -74,15 +74,18 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 					slog.Warn("JSON issue", "topic", topic, "err", err)
 					return
 				}
+				if err := ring.SetMqttTopic(topic); err != nil {
+					slog.Warn("JSON issue", "topic", topic, "err", err)
+					return
+				}
 			} else {
-				ring.SetMqttTopicWithPayload(topic, string(payload))
+				if err := ring.SetMqttTopicWithPayload(topic, string(payload)); err != nil {
+					slog.Warn("JSON issue", "topic", topic, "err", err)
+					return
+				}
 				if !isText(payload) {
 					ring.SetBinaryPayload(payload)
 				}
-			}
-			if err := ring.SetMqttTopic(topic); err != nil && payload[0] == '{' {
-				// already set? For JSON path topic not set yet; set now
-				_ = ring.SetMqttTopic(topic)
 			}
 			ring.ReportEvent()
 			e := &ev.Event{
@@ -99,7 +102,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			_ = m
 			return
 		}
-		if len(topic) >= 6 && (topic[:6] == "sensor" || topic[:5] == "meter") {
+		if strings.HasPrefix(topic, "meter/") || strings.HasPrefix(topic, "sensor/") {
 			// parse JSON
 			var root map[string]json.RawMessage
 			if err := json.Unmarshal(payload, &root); err != nil {

@@ -554,6 +554,9 @@ func (r *Ring) MarshalMsgpack() ([]byte, error) {
 		wire[name] = v.Field(i).Interface()
 	}
 	wire["device_key"] = r.GetDeviceKey()
+	wire["device_label"] = r.GetDeviceLabel()
+	wire["device_type"] = r.GetDeviceType()
+	wire["event_detail"] = r.GetEventDetail()
 	wire["is_input"] = true
 	wire["is_output"] = false
 	return msgpack.Marshal(wire)
@@ -583,6 +586,7 @@ func (r *Ring) MarshalJSON() ([]byte, error) {
 	wire["device_key"] = r.GetDeviceKey()
 	wire["device_label"] = r.GetDeviceLabel()
 	wire["device_type"] = r.GetDeviceType()
+	wire["event_detail"] = r.GetEventDetail()
 	wire["is_input"] = true
 	wire["is_output"] = false
 	return json.Marshal(wire)
