@@ -81,14 +81,14 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 				continue
 			}
 			for _, device := range inputs {
-				devCopy := device
+				typed := device.GetDeviceByType()
 				e := &ev.Event{
 					Conn: conn,
 					ChannelFactory: func() (ev.TriggerPublisher, error) {
 						return conn.Channel()
 					},
 					Source:      d.RoutingKey,
-					Device:      &devCopy,
+					Device:      typed,
 					Traceparent: traceparent,
 					Baggage:     baggage,
 				}
