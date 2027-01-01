@@ -95,6 +95,7 @@ func main() {
 	devices := dev.NewDeviceState()
 	m := metrics.New(appName, deviceName)
 	metrics.SetDefault(m)
+	m.PostMetric("startup", nil, nil)
 
 	rabbitHost := os.Getenv("RABBITMQ_SERVER_ADDRESS")
 	if rabbitHost == "" {
@@ -206,7 +207,12 @@ func main() {
 			time.Sleep(30 * time.Second)
 			entries, _ := os.ReadDir("/proc/self/fd")
 			open := float64(len(entries))
-			m.PostFD(open, -1)
+			var max float64 = -1
+			var rlim syscall.Rlimit
+			if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rlim); err == nil {
+				max = float64(rlim.Cur)
+			}
+			m.PostFD(open, max)
 			log.Printf("open_fds=%d", len(entries))
 		}
 	}()
