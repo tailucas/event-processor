@@ -25,6 +25,7 @@ import (
 	onepassword "github.com/tailucas/event-processor/adapter/secrets/onepassword"
 	"github.com/tailucas/event-processor/adapter/telemetry"
 	dev "github.com/tailucas/event-processor/domain/device"
+	"github.com/tailucas/event-processor/processor"
 	ev "github.com/tailucas/event-processor/domain/event"
 
 	"google.golang.org/grpc"
@@ -83,7 +84,9 @@ func main() {
 		}
 	}
 	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
+	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 
 	devices := dev.NewDeviceState()
 	m := metrics.New(appName, deviceName)
@@ -173,21 +176,16 @@ func main() {
 	ringRequired := os.Getenv("RING_DISCOVERY_REQUIRED") == "true"
 	// await
 	if ringTimeoutSec > 0 {
-		ok := rd.AwaitInformation(time.Duration(ringTimeoutSec) * time.Second)
+		ok := processor.AwaitRingDeviceInformation(rd, ringTimeoutSec)
 		if !ok {
 			log.Printf("No Ring device information after MQTT discovery")
-			if isFeatureEnabled("pager-duty-tickets") && pagerDuty != nil {
-				_, _ = pagerDuty.Trigger(context.Background(), appName+"-ring-discovery", appName+": no Ring device information after MQTT discovery", deviceName, "critical")
-			}
 			if ringRequired {
 				log.Fatalf("Exiting, Ring device information is required")
 			}
 			go func() {
 				if rd.AwaitInformation(12 * time.Hour) {
 					log.Printf("Ring device information arrived after startup check")
-					if isFeatureEnabled("pager-duty-tickets") && pagerDuty != nil {
-						_, _ = pagerDuty.Resolve(context.Background(), appName+"-ring-discovery")
-					}
+					processor.ResolveRingDiscoveryIncident()
 				}
 			}()
 		} else {
