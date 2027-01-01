@@ -50,6 +50,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	defer func() {
 		if r := recover(); r != nil {
+			if m := metrics.Default; m != nil {
+				m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": fmt.Sprint(r)})
+			}
 			sentry.CaptureException(fmt.Errorf("panic: %v", r))
 		}
 	}()
