@@ -21,21 +21,14 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.httpclient.keepalive.time
 USE_GO_APP_VALUE="${USE_GO_APP:-false}"
 USE_GO_APP_VALUE="${USE_GO_APP_VALUE//\"/}"
 USE_GO_APP_VALUE="${USE_GO_APP_VALUE//\'/}"
-USE_GO_APP_VALUE="$(printf '%s' "$USE_GO_APP_VALUE" | tr '[:upper:]' '[:lower:]')"
+USE_GO_APP_VALUE="$(printf '%s' "$USE_GO_APP_VALUE" | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
 
-if [ "$USE_GO_APP_VALUE" == "true" ]; then
-  export RUN_JAVA_APP=false
-  export RUN_GO_BINARY=true
-else
-  export RUN_JAVA_APP=true
-  export RUN_GO_BINARY=false
-fi
-
-# The base entrypoint may already have added a Java program from RUN_JAVA_APP.
-# Rebuild the choice here so switching USE_GO_APP cannot leave both programs or
-# neither program configured.
+# base_entrypoint.sh may already have added a Java program (RUN_JAVA_APP) or a
+# Go program (RUN_GO_APP). Rebuild the choice here so switching USE_GO_APP can
+# never leave both programs or neither program configured.
 awk '
-  /^\[program:japp\]$/ { skip=1; next }
+  /^\[program:(japp|gapp)\]$/ { skip=1; next }
+  skip && /^\[/ { skip=0 }
   skip && /^$/ { skip=0; next }
   skip { next }
   { print }
