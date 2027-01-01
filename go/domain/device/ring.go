@@ -6,12 +6,15 @@ import (
 	"strings"
 	"time"
 
-	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
 	config "github.com/tailucas/event-processor/domain/config"
 )
 
-var RingDeviceConfig *configadapter.DeviceConfig
+type DeviceConfigProvider interface {
+	GetHaConfig(deviceID string) *config.HAConfig
+	FetchMeterConfig(deviceKey string) (*config.MeterConfig, error)
+}
+var RingDeviceConfig DeviceConfigProvider
 var RingDeviceState *DeviceState
 
 type Ring struct {
@@ -92,8 +95,10 @@ var ringNonTriggerStates = map[string]bool{
 	"PENDING":    true,
 }
 
-func (r *Ring) SetMqttTopic(topic string) error {
-	return r.SetMqttTopicWithPayload(topic, "")
+func (r *Ring) SetMqttTopic(topic string, payload ...string) error {
+	p := ""
+	if len(payload) > 0 { p = payload[0] }
+	return r.SetMqttTopicWithPayload(topic, p)
 }
 
 func (r *Ring) SetMqttTopicWithPayload(topic string, payload string) error {
@@ -142,6 +147,82 @@ func summarizePayload(payload string) string {
 		return payload
 	}
 	return "binary_payload"
+}
+
+func (r *Ring) GetConfig() *config.HAConfig {
+	if r.HAConfig != nil {
+		return r.HAConfig
+	}
+	if RingDeviceConfig == nil || r.DeviceId == "" {
+		slog.Warn("No discovery information", "description", r.getTopicDescriptionSafe())
+		return nil
+	}
+	hc := RingDeviceConfig.GetHaConfig(r.DeviceId)
+	if hc == nil || hc.Device == nil {
+		slog.Warn("No discovery information", "description", r.getTopicDescriptionSafe())
+		return nil
+	}
+	matched := false
+	for _, id := range hc.Device.IDs {
+		if id == r.DeviceId {
+			matched = true
+			break
+		}
+	}
+	if !matched {
+		slog.Warn("No matched discovery information", "description", r.getTopicDescriptionSafe())
+		return nil
+	}
+	r.HAConfig = hc
+	return hc
+}
+
+func (r *Ring) getTopicDescriptionSafe() string {
+	if r.DeviceId == "" || r.UpdateType == "" {
+		return ""
+	}
+	if r.UpdateSubject != "" {
+		return fmt.Sprintf("Ring device %s (%s %s)", r.DeviceId, r.UpdateType, r.UpdateSubject)
+	}
+	return fmt.Sprintf("Ring device %s (%s)", r.DeviceId, r.UpdateType)
+}
+
+func (r *Ring) GetTopicDescription() string {
+	if r.DeviceId == "" || r.UpdateType == "" {
+		panic("IllegalStateException: No device information is set.")
+	}
+	if r.UpdateSubject != "" {
+		return fmt.Sprintf("Ring device %s (%s %s)", r.DeviceId, r.UpdateType, r.UpdateSubject)
+	}
+	return fmt.Sprintf("Ring device %s (%s)", r.DeviceId, r.UpdateType)
+}
+
+func (r *Ring) GetEventDetail() string {
+	if r.UpdateType == "image" {
+		return r.UpdateSubject
+	}
+	return ""
+}
+
+func (r *Ring) GetEventTags() map[string]string {
+	tags := map[string]string{
+		"ring_component_id":   tagValue(r.ComponentId),
+		"ring_component_name": tagValue(r.ComponentName),
+		"ring_device_id":      tagValue(r.DeviceId),
+		"ring_update_type":    tagValue(r.UpdateType),
+		"ring_update_subject": tagValue(r.UpdateSubject),
+		"ring_state":          tagValue(r.State),
+		"ring_message_type":   tagValue(r.MessageType),
+	}
+	return tags
+}
+
+func (r *Ring) GetDeviceDescription() string {
+	hc := r.GetConfig()
+	if hc == nil || hc.Device == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s %s (%s)", hc.Device.Mf, hc.Device.Mdl, hc.Device.Name)
 }
 
 func (r *Ring) GetDiscoveredConfig() *config.HAConfig {
@@ -396,3 +477,18 @@ func (r *Ring) IsOperationalEvent() bool {
 	}
 	return false
 }
+
+func (r *Ring) GetMqttTopic() string { return r.MqttTopic }
+func (r *Ring) GetState() string { return r.State }
+
+func (r *Ring) GetImage() []byte {
+	if r.Image == nil { return nil }
+	cp := make([]byte, len(r.Image))
+	copy(cp, r.Image)
+	return cp
+}
+func (r *Ring) String() string {
+	return "Ring [acStatus=" + r.AcStatus + ", state=" + r.State + ", updateType=" + r.UpdateType + ", updateSubject=" + r.UpdateSubject + ", deviceId=" + r.DeviceId + ", mqttTopic=" + r.MqttTopic + ", haConfig=" + fmt.Sprint(r.HAConfig) + ", triggerStateDescription=" + r.TriggerStateDescription + "]"
+}
+func (r *Ring) GetBatteryLevel() *int { return r.BatteryLevel }
+func (r *Ring) GetBatteryLife() *int { return r.BatteryLife }
