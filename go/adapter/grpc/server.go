@@ -50,6 +50,9 @@ func (s *Server) RecordDeviceState(ctx context.Context, req *gen.RecordDeviceSta
 }
 
 func (s *Server) InvalidateConfig(ctx context.Context, req *gen.InvalidateConfigRequest) (*gen.InvalidateConfigResponse, error) {
+	if s.DeviceConfig != nil {
+		s.DeviceConfig.InvalidateConfiguration(req.DeviceKey)
+	}
 	return &gen.InvalidateConfigResponse{DeviceKey: req.DeviceKey}, nil
 }
 
