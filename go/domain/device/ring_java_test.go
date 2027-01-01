@@ -206,7 +206,7 @@ func TestRingJavaParity(t *testing.T) {
 		t.Fatal("non-image")
 	}
 	r25 := &Ring{}
-	r25.SetMqttTopic("ring/component/camera/54e0191a1d8d/snapshot/image", "xxxx")
+	r25.SetMqttTopic("ring/component/camera/54e0191a1d8d/snapshot/image", string(make([]byte, 4096)))
 	if len(r25.GetState()) > 64 || len(r25.String()) >= 1000 || contains(r25.String(), "xxxx") {
 		t.Fatalf("state len=%d str len=%d", len(r25.GetState()), len(r25.String()))
 	}
@@ -276,7 +276,7 @@ func TestRingJavaParity(t *testing.T) {
 
 	// binary payload summarised
 	r35 := &Ring{}
-	r35.SetMqttTopic("ring/component/camera/54e0191a1d8d/snapshot/image", "xxxx")
+	r35.SetMqttTopic("ring/component/camera/54e0191a1d8d/snapshot/image", string(make([]byte, 4096)))
 	if r35.GetState() != "binary_payload" {
 		t.Fatalf("state=%s", r35.GetState())
 	}

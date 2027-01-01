@@ -300,7 +300,7 @@ func (r *Ring) CarriesEvent() bool { return r.UpdateType == "image" }
 func (r *Ring) WouldTriggerOutput(cfg *config.InputConfig) bool {
 	switch r.UpdateType {
 	case "image":
-		r.TriggerStateDescription = r.UpdateSubject + " available"
+		r.TriggerStateDescription = capitalizeSubject(r.UpdateSubject) + " available"
 		return true
 	case "state":
 		if r.UpdateSubject == "" {
@@ -318,7 +318,7 @@ func (r *Ring) WouldTriggerOutput(cfg *config.InputConfig) bool {
 		if ringNonTriggerStates[strings.ToUpper(r.State)] {
 			return false
 		}
-		r.TriggerStateDescription = r.UpdateSubject + " is " + r.State
+		r.TriggerStateDescription = capitalizeSubject(r.UpdateSubject) + " is " + r.State
 		return true
 	default:
 		return false
@@ -492,3 +492,13 @@ func (r *Ring) String() string {
 }
 func (r *Ring) GetBatteryLevel() *int { return r.BatteryLevel }
 func (r *Ring) GetBatteryLife() *int { return r.BatteryLife }
+
+func capitalizeSubject(s string) string {
+	parts := strings.Fields(strings.ReplaceAll(s, "_", " "))
+	for i, p := range parts {
+		if len(p) > 0 {
+			parts[i] = strings.ToUpper(p[:1]) + strings.ToLower(p[1:])
+		}
+	}
+	return strings.Join(parts, " ")
+}
