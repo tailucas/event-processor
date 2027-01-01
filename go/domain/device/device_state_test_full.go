@@ -78,3 +78,5 @@ func TestDeviceStateJavaParity(t *testing.T) {
 	ds6.RecordRing(ch)
 	if ds6.Size() != 2 { t.Fatalf("size=%d", ds6.Size()) }
 }
+
+func intPtr(v int) *int { x := v; return &x }

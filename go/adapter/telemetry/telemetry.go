@@ -30,3 +30,23 @@ func Init(ctx context.Context, serviceName string) (func(context.Context) error,
 	otel.SetTracerProvider(tp)
 	return tp.Shutdown, nil
 }
+
+// ExtractParent extracts W3C trace context from carrier.
+func ExtractParent(ctx context.Context, carrier map[string]string) context.Context {
+	if carrier == nil || len(carrier) == 0 {
+		return ctx
+	}
+	return otel.GetTextMapPropagator().Extract(ctx, textMapCarrier(carrier))
+}
+
+type textMapCarrier map[string]string
+
+func (c textMapCarrier) Get(key string) string { return c[key] }
+func (c textMapCarrier) Set(key, value string) { c[key] = value }
+func (c textMapCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
