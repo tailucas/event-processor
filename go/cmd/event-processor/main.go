@@ -66,7 +66,7 @@ func main() {
 	// Sentry
 	if credsProvider != nil {
 		if dsn, err := credsProvider.GetField("Sentry", "dsn", appName); err == nil && dsn != "" {
-			_ = sentry.Init(sentry.ClientOptions{Dsn: dsn})
+			_ = sentry.Init(sentry.ClientOptions{Dsn: dsn, TracesSampleRate: 1.0})
 		}
 	}
 	// PagerDuty
