@@ -135,3 +135,23 @@ func contains(s, sub string) bool {
 	}
 	return false
 }
+
+func TestHAConfigToleratesNumericAndBooleanScalars(t *testing.T) {
+	jsonStr := `{"name":"Kitchen Motion","min":0,"max":100,"code_arm_required":true,"code_disarm_required":false,"options":["a",2],"device":{"ids":["device-1"],"name":"Front Door","mf":"Ring","mdl":"Alarm"}}`
+	var hc HAConfig
+	if err := json.Unmarshal([]byte(jsonStr), &hc); err != nil {
+		t.Fatal(err)
+	}
+	if hc.GetName() != "Kitchen Motion" || hc.GetMin() != "0" || hc.GetMax() != "100" {
+		t.Fatalf("hc=%+v", hc)
+	}
+	if hc.CodeArmRequired != "true" || hc.CodeDisarmRequired != "false" {
+		t.Fatalf("arm=%q disarm=%q", hc.CodeArmRequired, hc.CodeDisarmRequired)
+	}
+	if len(hc.GetOptions()) != 2 || hc.GetOptions()[0] != "a" || hc.GetOptions()[1] != "2" {
+		t.Fatalf("options=%v", hc.GetOptions())
+	}
+	if hc.GetDevice() == nil || len(hc.GetDevice().GetIds()) != 1 || hc.GetDevice().GetName() != "Front Door" {
+		t.Fatalf("device=%+v", hc.GetDevice())
+	}
+}

@@ -1,6 +1,9 @@
 package config
 
-import "fmt"
+import (
+	"encoding/json"
+	"fmt"
+)
 
 // InputConfig mirrors Java InputConfig.
 type InputConfig struct {
@@ -307,4 +310,92 @@ func (d *HAConfigDevice) GetMdl() string {
 		return ""
 	}
 	return d.Mdl
+}
+
+// UnmarshalJSON matches Jackson's coercion for Home Assistant discovery
+// payloads: numeric and boolean values are accepted for String fields (for
+// example min/max and code_arm_required).
+func (h *HAConfig) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	decodeString(raw, "name", &h.Name)
+	decodeString(raw, "unique_id", &h.UniqueId)
+	decodeString(raw, "state_topic", &h.StateTopic)
+	decodeString(raw, "device_class", &h.DeviceClass)
+	decodeString(raw, "code_arm_required", &h.CodeArmRequired)
+	decodeString(raw, "code_disarm_required", &h.CodeDisarmRequired)
+	decodeString(raw, "command_topic", &h.CommandTopic)
+	decodeString(raw, "icon", &h.Icon)
+	decodeString(raw, "json_attributes_topic", &h.JsonAttributesTopic)
+	decodeString(raw, "min", &h.Min)
+	decodeString(raw, "max", &h.Max)
+	decodeString(raw, "mode", &h.Mode)
+	decodeString(raw, "entity_category", &h.EntityCategory)
+	decodeString(raw, "availability_topic", &h.AvailabilityTopic)
+	decodeString(raw, "payload_available", &h.PayloadAvailable)
+	decodeString(raw, "payload_not_available", &h.PayloadNotAvailable)
+	decodeString(raw, "state_class", &h.StateClass)
+	decodeString(raw, "unit_of_measurement", &h.UnitOfMeasurement)
+	decodeString(raw, "value_template", &h.ValueTemplate)
+	h.Options = decodeStringList(raw["options"])
+	h.SupportedFeatures = decodeStringList(raw["supported_features"])
+	if v, ok := raw["device"]; ok && string(v) != "null" {
+		var device HAConfigDevice
+		if err := json.Unmarshal(v, &device); err == nil {
+			h.Device = &device
+		}
+	}
+	return nil
+}
+
+func decodeString(raw map[string]json.RawMessage, key string, target *string) {
+	v, ok := raw[key]
+	if !ok || string(v) == "null" {
+		return
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err == nil {
+		*target = s
+		return
+	}
+	var any interface{}
+	if err := json.Unmarshal(v, &any); err == nil {
+		*target = fmt.Sprint(any)
+	}
+}
+
+func decodeStringList(v json.RawMessage) []string {
+	if len(v) == 0 || string(v) == "null" {
+		return nil
+	}
+	var list []interface{}
+	if err := json.Unmarshal(v, &list); err != nil {
+		return nil
+	}
+	out := make([]string, 0, len(list))
+	for _, item := range list {
+		out = append(out, fmt.Sprint(item))
+	}
+	return out
+}
+
+// HAConfigDevice accepts ids given as numbers as well as strings.
+func (d *HAConfigDevice) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	decodeString(raw, "name", &d.Name)
+	decodeString(raw, "mf", &d.Mf)
+	decodeString(raw, "mdl", &d.Mdl)
+	d.IDs = decodeStringList(raw["ids"])
+	return nil
 }

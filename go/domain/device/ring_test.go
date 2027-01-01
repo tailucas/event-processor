@@ -1,6 +1,7 @@
 package device
 
 import (
+	"encoding/json"
 	"testing"
 )
 
@@ -38,3 +39,23 @@ func TestRingDeviceStateRecord(t *testing.T) {
 }
 
 func intPtrRing(v int) *int { x := v; return &x }
+
+func TestRingJSONToleratesNumericStringFields(t *testing.T) {
+	payload := `{"auxBatteryLevel":100,"batteryLevel":90,"batteryStatus":"full","chirps":2,"wirelessSignal":-52,"brightness":3.5}`
+	var r Ring
+	if err := json.Unmarshal([]byte(payload), &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.AuxBatteryLevel != "100" {
+		t.Fatalf("auxBatteryLevel=%q", r.AuxBatteryLevel)
+	}
+	if r.BatteryLevel == nil || *r.BatteryLevel != 90 {
+		t.Fatalf("batteryLevel=%v", r.BatteryLevel)
+	}
+	if r.WirelessSignal == nil || *r.WirelessSignal != -52 {
+		t.Fatalf("wirelessSignal=%v", r.WirelessSignal)
+	}
+	if r.Chirps != "2" || r.Brightness != 3.5 {
+		t.Fatalf("chirps=%q brightness=%v", r.Chirps, r.Brightness)
+	}
+}

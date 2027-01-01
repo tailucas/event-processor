@@ -6,6 +6,7 @@ import (
 	"github.com/vmihailenco/msgpack/v5"
 	"log/slog"
 	"reflect"
+	"strconv"
 	"strings"
 	"time"
 
@@ -590,4 +591,112 @@ func (r *Ring) MarshalJSON() ([]byte, error) {
 	wire["is_input"] = true
 	wire["is_output"] = false
 	return json.Marshal(wire)
+}
+
+// UnmarshalJSON mirrors Jackson's tolerant coercion: ring-mqtt sends numbers
+// for some fields the Java model declares as String (for example
+// auxBatteryLevel), and ignores unknown properties.
+func (r *Ring) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		return nil
+	}
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	decodeStringField(raw, "ArmedBy", &r.ArmedBy)
+	decodeStringField(raw, "ArmedTime", &r.ArmedTime)
+	decodeStringField(raw, "DisarmedBy", &r.DisarmedBy)
+	decodeStringField(raw, "DisarmedTime", &r.DisarmedTime)
+	decodeStringField(raw, "acStatus", &r.AcStatus)
+	decodeStringField(raw, "alarmState", &r.AlarmState)
+	decodeStringField(raw, "alarmClearedBy", &r.AlarmClearedBy)
+	decodeStringField(raw, "alarmClearedTime", &r.AlarmClearedTime)
+	decodeStringField(raw, "auxBatteryLevel", &r.AuxBatteryLevel)
+	decodeStringField(raw, "auxBatteryStatus", &r.AuxBatteryStatus)
+	decodeStringField(raw, "batteryStatus", &r.BatteryStatus)
+	decodeStringField(raw, "chirps", &r.Chirps)
+	decodeStringField(raw, "commStatus", &r.CommStatus)
+	decodeStringField(raw, "entrySecondsLeft", &r.EntrySecondsLeft)
+	decodeStringField(raw, "exitSecondsLeft", &r.ExitSecondsLeft)
+	decodeStringField(raw, "firmwareStatus", &r.FirmwareStatus)
+	decodeStringField(raw, "lastArmedBy", &r.LastArmedBy)
+	decodeStringField(raw, "lastArmedTime", &r.LastArmedTime)
+	decodeStringField(raw, "lastDisarmedBy", &r.LastDisarmedBy)
+	decodeStringField(raw, "lastDisarmedTime", &r.LastDisarmedTime)
+	decodeStringField(raw, "lastCommTime", &r.LastCommTime)
+	decodeStringField(raw, "lastUpdate", &r.LastUpdate)
+	decodeStringField(raw, "linkQuality", &r.LinkQuality)
+	decodeStringField(raw, "powerSave", &r.PowerSave)
+	decodeStringField(raw, "serialNumber", &r.SerialNumber)
+	decodeStringField(raw, "tamperStatus", &r.TamperStatus)
+	decodeStringField(raw, "targetState", &r.TargetState)
+	decodeStringField(raw, "wirelessNetwork", &r.WirelessNetwork)
+	decodeStringField(raw, "message_type", &r.MessageType)
+	decodeIntPtrField(raw, "batteryLevel", &r.BatteryLevel)
+	decodeIntPtrField(raw, "batteryLife", &r.BatteryLife)
+	decodeIntPtrField(raw, "batteryLife2", &r.BatteryLife2)
+	decodeIntPtrField(raw, "wirelessSignal", &r.WirelessSignal)
+	decodeFloatField(raw, "brightness", &r.Brightness)
+	decodeFloatField(raw, "maxVolume", &r.MaxVolume)
+	decodeFloatField(raw, "volume", &r.Volume)
+	if v, ok := raw["image"]; ok && string(v) != "null" {
+		var b []byte
+		if err := json.Unmarshal(v, &b); err == nil {
+			r.Image = b
+		}
+	}
+	return nil
+}
+
+func decodeStringField(raw map[string]json.RawMessage, key string, target *string) {
+	v, ok := raw[key]
+	if !ok || string(v) == "null" {
+		return
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err == nil {
+		*target = s
+		return
+	}
+	var any interface{}
+	if err := json.Unmarshal(v, &any); err == nil {
+		*target = fmt.Sprint(any)
+	}
+}
+
+func decodeIntPtrField(raw map[string]json.RawMessage, key string, target **int) {
+	v, ok := raw[key]
+	if !ok || string(v) == "null" {
+		return
+	}
+	var n int
+	if err := json.Unmarshal(v, &n); err == nil {
+		*target = &n
+		return
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err == nil {
+		if parsed, err := strconv.Atoi(s); err == nil {
+			*target = &parsed
+		}
+	}
+}
+
+func decodeFloatField(raw map[string]json.RawMessage, key string, target *float64) {
+	v, ok := raw[key]
+	if !ok || string(v) == "null" {
+		return
+	}
+	var f float64
+	if err := json.Unmarshal(v, &f); err == nil {
+		*target = f
+		return
+	}
+	var s string
+	if err := json.Unmarshal(v, &s); err == nil {
+		if parsed, err := strconv.ParseFloat(s, 64); err == nil {
+			*target = parsed
+		}
+	}
 }
