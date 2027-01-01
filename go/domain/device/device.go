@@ -197,3 +197,6 @@ func (d *Device) GetUptimeSeconds() int64 {
 func (d *Device) String() string {
 	return "Device [device_key=" + d.GetDeviceKey() + ", device_id=" + d.DeviceID + ", device_label=" + d.DeviceLabel + ", location=" + d.Location + "]"
 }
+
+func (d *Device) IsInput() bool { return true }
+func (d *Device) IsOutput() bool { return false }

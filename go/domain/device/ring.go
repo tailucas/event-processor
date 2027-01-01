@@ -195,6 +195,8 @@ func (r *Ring) GetTriggerStateDescription() string {
 }
 func (r *Ring) GetType() Type  { return TypeBase }
 func (r *Ring) IsActive() bool { return false }
+func (r *Ring) IsInput() bool { return true }
+func (r *Ring) IsOutput() bool { return false }
 func (r *Ring) IsHeartbeat() bool {
 	switch r.UpdateType {
 	case "attributes":

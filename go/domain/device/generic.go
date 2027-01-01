@@ -16,4 +16,6 @@ type Generic interface {
 	GetType() Type
 	IsActive() bool
 	CarriesEvent() bool
+	IsInput() bool
+	IsOutput() bool
 }
