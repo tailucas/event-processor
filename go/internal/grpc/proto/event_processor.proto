@@ -27,10 +27,10 @@ message DeviceSnapshot {
   string label = 4;
   string model = 5;
   string availability = 6;
-  int32 battery_level = 7;
-  int32 battery_life = 8;
+  optional int32 battery_level = 7;
+  optional int32 battery_life = 8;
   string battery_status = 9;
-  int32 wireless_signal = 10;
+  optional int32 wireless_signal = 10;
   string wireless_network = 11;
   string tamper_status = 12;
   string comm_status = 13;
@@ -54,7 +54,7 @@ message RequestSnapshotRequest {
   string device_key = 1;
   repeated string camera_keys = 2;
 }
-message SnapshotEntry { string device_key = 1; string label = 2; string reason = 3; int64 retry_after_seconds = 4; }
+message SnapshotEntry { string device_key = 1; string label = 2; string reason = 3; optional int64 retry_after_seconds = 4; }
 message RequestSnapshotResponse {
   repeated SnapshotEntry requested = 1;
   repeated SnapshotEntry skipped = 2;

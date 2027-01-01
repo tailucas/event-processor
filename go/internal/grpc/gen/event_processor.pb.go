@@ -109,10 +109,10 @@ type DeviceSnapshot struct {
 	Label            string                 `protobuf:"bytes,4,opt,name=label,proto3" json:"label,omitempty"`
 	Model            string                 `protobuf:"bytes,5,opt,name=model,proto3" json:"model,omitempty"`
 	Availability     string                 `protobuf:"bytes,6,opt,name=availability,proto3" json:"availability,omitempty"`
-	BatteryLevel     int32                  `protobuf:"varint,7,opt,name=battery_level,json=batteryLevel,proto3" json:"battery_level,omitempty"`
-	BatteryLife      int32                  `protobuf:"varint,8,opt,name=battery_life,json=batteryLife,proto3" json:"battery_life,omitempty"`
+	BatteryLevel     *int32                 `protobuf:"varint,7,opt,name=battery_level,json=batteryLevel,proto3,oneof" json:"battery_level,omitempty"`
+	BatteryLife      *int32                 `protobuf:"varint,8,opt,name=battery_life,json=batteryLife,proto3,oneof" json:"battery_life,omitempty"`
 	BatteryStatus    string                 `protobuf:"bytes,9,opt,name=battery_status,json=batteryStatus,proto3" json:"battery_status,omitempty"`
-	WirelessSignal   int32                  `protobuf:"varint,10,opt,name=wireless_signal,json=wirelessSignal,proto3" json:"wireless_signal,omitempty"`
+	WirelessSignal   *int32                 `protobuf:"varint,10,opt,name=wireless_signal,json=wirelessSignal,proto3,oneof" json:"wireless_signal,omitempty"`
 	WirelessNetwork  string                 `protobuf:"bytes,11,opt,name=wireless_network,json=wirelessNetwork,proto3" json:"wireless_network,omitempty"`
 	TamperStatus     string                 `protobuf:"bytes,12,opt,name=tamper_status,json=tamperStatus,proto3" json:"tamper_status,omitempty"`
 	CommStatus       string                 `protobuf:"bytes,13,opt,name=comm_status,json=commStatus,proto3" json:"comm_status,omitempty"`
@@ -198,15 +198,15 @@ func (x *DeviceSnapshot) GetAvailability() string {
 }
 
 func (x *DeviceSnapshot) GetBatteryLevel() int32 {
-	if x != nil {
-		return x.BatteryLevel
+	if x != nil && x.BatteryLevel != nil {
+		return *x.BatteryLevel
 	}
 	return 0
 }
 
 func (x *DeviceSnapshot) GetBatteryLife() int32 {
-	if x != nil {
-		return x.BatteryLife
+	if x != nil && x.BatteryLife != nil {
+		return *x.BatteryLife
 	}
 	return 0
 }
@@ -219,8 +219,8 @@ func (x *DeviceSnapshot) GetBatteryStatus() string {
 }
 
 func (x *DeviceSnapshot) GetWirelessSignal() int32 {
-	if x != nil {
-		return x.WirelessSignal
+	if x != nil && x.WirelessSignal != nil {
+		return *x.WirelessSignal
 	}
 	return 0
 }
@@ -594,7 +594,7 @@ type SnapshotEntry struct {
 	DeviceKey         string                 `protobuf:"bytes,1,opt,name=device_key,json=deviceKey,proto3" json:"device_key,omitempty"`
 	Label             string                 `protobuf:"bytes,2,opt,name=label,proto3" json:"label,omitempty"`
 	Reason            string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"`
-	RetryAfterSeconds int64                  `protobuf:"varint,4,opt,name=retry_after_seconds,json=retryAfterSeconds,proto3" json:"retry_after_seconds,omitempty"`
+	RetryAfterSeconds *int64                 `protobuf:"varint,4,opt,name=retry_after_seconds,json=retryAfterSeconds,proto3,oneof" json:"retry_after_seconds,omitempty"`
 	unknownFields     protoimpl.UnknownFields
 	sizeCache         protoimpl.SizeCache
 }
@@ -651,8 +651,8 @@ func (x *SnapshotEntry) GetReason() string {
 }
 
 func (x *SnapshotEntry) GetRetryAfterSeconds() int64 {
-	if x != nil {
-		return x.RetryAfterSeconds
+	if x != nil && x.RetryAfterSeconds != nil {
+		return *x.RetryAfterSeconds
 	}
 	return 0
 }
@@ -716,7 +716,7 @@ const file_internal_grpc_proto_event_processor_proto_rawDesc = "" +
 	")internal/grpc/proto/event_processor.proto\x12\x0eeventprocessor\"\r\n" +
 	"\vPingRequest\"&\n" +
 	"\fPingResponse\x12\x16\n" +
-	"\x06status\x18\x01 \x01(\tR\x06status\"\xdd\x05\n" +
+	"\x06status\x18\x01 \x01(\tR\x06status\"\xa3\x06\n" +
 	"\x0eDeviceSnapshot\x12\x1d\n" +
 	"\n" +
 	"device_key\x18\x01 \x01(\tR\tdeviceKey\x12\x1c\n" +
@@ -725,12 +725,12 @@ const file_internal_grpc_proto_event_processor_proto_rawDesc = "" +
 	"locationId\x12\x14\n" +
 	"\x05label\x18\x04 \x01(\tR\x05label\x12\x14\n" +
 	"\x05model\x18\x05 \x01(\tR\x05model\x12\"\n" +
-	"\favailability\x18\x06 \x01(\tR\favailability\x12#\n" +
-	"\rbattery_level\x18\a \x01(\x05R\fbatteryLevel\x12!\n" +
-	"\fbattery_life\x18\b \x01(\x05R\vbatteryLife\x12%\n" +
-	"\x0ebattery_status\x18\t \x01(\tR\rbatteryStatus\x12'\n" +
+	"\favailability\x18\x06 \x01(\tR\favailability\x12(\n" +
+	"\rbattery_level\x18\a \x01(\x05H\x00R\fbatteryLevel\x88\x01\x01\x12&\n" +
+	"\fbattery_life\x18\b \x01(\x05H\x01R\vbatteryLife\x88\x01\x01\x12%\n" +
+	"\x0ebattery_status\x18\t \x01(\tR\rbatteryStatus\x12,\n" +
 	"\x0fwireless_signal\x18\n" +
-	" \x01(\x05R\x0ewirelessSignal\x12)\n" +
+	" \x01(\x05H\x02R\x0ewirelessSignal\x88\x01\x01\x12)\n" +
 	"\x10wireless_network\x18\v \x01(\tR\x0fwirelessNetwork\x12#\n" +
 	"\rtamper_status\x18\f \x01(\tR\ftamperStatus\x12\x1f\n" +
 	"\vcomm_status\x18\r \x01(\tR\n" +
@@ -742,7 +742,10 @@ const file_internal_grpc_proto_event_processor_proto_rawDesc = "" +
 	"\x06states\x18\x12 \x03(\v2*.eventprocessor.DeviceSnapshot.StatesEntryR\x06states\x1a9\n" +
 	"\vStatesEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"\x13\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x10\n" +
+	"\x0e_battery_levelB\x0f\n" +
+	"\r_battery_lifeB\x12\n" +
+	"\x10_wireless_signal\"\x13\n" +
 	"\x11GetDevicesRequest\"N\n" +
 	"\x12GetDevicesResponse\x128\n" +
 	"\adevices\x18\x01 \x03(\v2\x1e.eventprocessor.DeviceSnapshotR\adevices\"R\n" +
@@ -760,13 +763,14 @@ const file_internal_grpc_proto_event_processor_proto_rawDesc = "" +
 	"\n" +
 	"device_key\x18\x01 \x01(\tR\tdeviceKey\x12\x1f\n" +
 	"\vcamera_keys\x18\x02 \x03(\tR\n" +
-	"cameraKeys\"\x8c\x01\n" +
+	"cameraKeys\"\xa9\x01\n" +
 	"\rSnapshotEntry\x12\x1d\n" +
 	"\n" +
 	"device_key\x18\x01 \x01(\tR\tdeviceKey\x12\x14\n" +
 	"\x05label\x18\x02 \x01(\tR\x05label\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\x12.\n" +
-	"\x13retry_after_seconds\x18\x04 \x01(\x03R\x11retryAfterSeconds\"\x8f\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x123\n" +
+	"\x13retry_after_seconds\x18\x04 \x01(\x03H\x00R\x11retryAfterSeconds\x88\x01\x01B\x16\n" +
+	"\x14_retry_after_seconds\"\x8f\x01\n" +
 	"\x17RequestSnapshotResponse\x12;\n" +
 	"\trequested\x18\x01 \x03(\v2\x1d.eventprocessor.SnapshotEntryR\trequested\x127\n" +
 	"\askipped\x18\x02 \x03(\v2\x1d.eventprocessor.SnapshotEntryR\askipped2\xdd\x03\n" +
@@ -834,6 +838,8 @@ func file_internal_grpc_proto_event_processor_proto_init() {
 	if File_internal_grpc_proto_event_processor_proto != nil {
 		return
 	}
+	file_internal_grpc_proto_event_processor_proto_msgTypes[2].OneofWrappers = []any{}
+	file_internal_grpc_proto_event_processor_proto_msgTypes[10].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

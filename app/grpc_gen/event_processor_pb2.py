@@ -13,7 +13,7 @@ _sym_db = _symbol_database.Default()
 
 
 
-DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n)internal/grpc/proto/event_processor.proto\x12\x0e\x65ventprocessor\"\r\n\x0bPingRequest\"\x1e\n\x0cPingResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\"\xed\x03\n\x0e\x44\x65viceSnapshot\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\x11\n\tcomponent\x18\x02 \x01(\t\x12\x13\n\x0blocation_id\x18\x03 \x01(\t\x12\r\n\x05label\x18\x04 \x01(\t\x12\r\n\x05model\x18\x05 \x01(\t\x12\x14\n\x0c\x61vailability\x18\x06 \x01(\t\x12\x15\n\rbattery_level\x18\x07 \x01(\x05\x12\x14\n\x0c\x62\x61ttery_life\x18\x08 \x01(\x05\x12\x16\n\x0e\x62\x61ttery_status\x18\t \x01(\t\x12\x17\n\x0fwireless_signal\x18\n \x01(\x05\x12\x18\n\x10wireless_network\x18\x0b \x01(\t\x12\x15\n\rtamper_status\x18\x0c \x01(\t\x12\x13\n\x0b\x63omm_status\x18\r \x01(\t\x12\x14\n\x0clink_quality\x18\x0e \x01(\t\x12\x17\n\x0f\x66irmware_status\x18\x0f \x01(\t\x12\x1a\n\x12\x64\x65vice_reported_at\x18\x10 \x01(\t\x12\x11\n\tlast_seen\x18\x11 \x01(\t\x12:\n\x06states\x18\x12 \x03(\x0b\x32*.eventprocessor.DeviceSnapshot.StatesEntry\x1a-\n\x0bStatesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\"\x13\n\x11GetDevicesRequest\"E\n\x12GetDevicesResponse\x12/\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x1e.eventprocessor.DeviceSnapshot\"J\n\x18RecordDeviceStateRequest\x12.\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x1e.eventprocessor.DeviceSnapshot\"\'\n\x19RecordDeviceStateResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\"-\n\x17InvalidateConfigRequest\x12\x12\n\ndevice_key\x18\x01 \x01(\t\".\n\x18InvalidateConfigResponse\x12\x12\n\ndevice_key\x18\x01 \x01(\t\"A\n\x16RequestSnapshotRequest\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\x13\n\x0b\x63\x61mera_keys\x18\x02 \x03(\t\"_\n\rSnapshotEntry\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\r\n\x05label\x18\x02 \x01(\t\x12\x0e\n\x06reason\x18\x03 \x01(\t\x12\x1b\n\x13retry_after_seconds\x18\x04 \x01(\x03\"{\n\x17RequestSnapshotResponse\x12\x30\n\trequested\x18\x01 \x03(\x0b\x32\x1d.eventprocessor.SnapshotEntry\x12.\n\x07skipped\x18\x02 \x03(\x0b\x32\x1d.eventprocessor.SnapshotEntry2\xdd\x03\n\x0e\x45ventProcessor\x12\x41\n\x04Ping\x12\x1b.eventprocessor.PingRequest\x1a\x1c.eventprocessor.PingResponse\x12S\n\nGetDevices\x12!.eventprocessor.GetDevicesRequest\x1a\".eventprocessor.GetDevicesResponse\x12h\n\x11RecordDeviceState\x12(.eventprocessor.RecordDeviceStateRequest\x1a).eventprocessor.RecordDeviceStateResponse\x12\x65\n\x10InvalidateConfig\x12\'.eventprocessor.InvalidateConfigRequest\x1a(.eventprocessor.InvalidateConfigResponse\x12\x62\n\x0fRequestSnapshot\x12&.eventprocessor.RequestSnapshotRequest\x1a\'.eventprocessor.RequestSnapshotResponseB;Z9github.com/tailucas/event-processor/internal/grpc/gen;genb\x06proto3')
+DESCRIPTOR = _descriptor_pool.Default().AddSerializedFile(b'\n)internal/grpc/proto/event_processor.proto\x12\x0e\x65ventprocessor\"\r\n\x0bPingRequest\"\x1e\n\x0cPingResponse\x12\x0e\n\x06status\x18\x01 \x01(\t\"\xb3\x04\n\x0e\x44\x65viceSnapshot\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\x11\n\tcomponent\x18\x02 \x01(\t\x12\x13\n\x0blocation_id\x18\x03 \x01(\t\x12\r\n\x05label\x18\x04 \x01(\t\x12\r\n\x05model\x18\x05 \x01(\t\x12\x14\n\x0c\x61vailability\x18\x06 \x01(\t\x12\x1a\n\rbattery_level\x18\x07 \x01(\x05H\x00\x88\x01\x01\x12\x19\n\x0c\x62\x61ttery_life\x18\x08 \x01(\x05H\x01\x88\x01\x01\x12\x16\n\x0e\x62\x61ttery_status\x18\t \x01(\t\x12\x1c\n\x0fwireless_signal\x18\n \x01(\x05H\x02\x88\x01\x01\x12\x18\n\x10wireless_network\x18\x0b \x01(\t\x12\x15\n\rtamper_status\x18\x0c \x01(\t\x12\x13\n\x0b\x63omm_status\x18\r \x01(\t\x12\x14\n\x0clink_quality\x18\x0e \x01(\t\x12\x17\n\x0f\x66irmware_status\x18\x0f \x01(\t\x12\x1a\n\x12\x64\x65vice_reported_at\x18\x10 \x01(\t\x12\x11\n\tlast_seen\x18\x11 \x01(\t\x12:\n\x06states\x18\x12 \x03(\x0b\x32*.eventprocessor.DeviceSnapshot.StatesEntry\x1a-\n\x0bStatesEntry\x12\x0b\n\x03key\x18\x01 \x01(\t\x12\r\n\x05value\x18\x02 \x01(\t:\x02\x38\x01\x42\x10\n\x0e_battery_levelB\x0f\n\r_battery_lifeB\x12\n\x10_wireless_signal\"\x13\n\x11GetDevicesRequest\"E\n\x12GetDevicesResponse\x12/\n\x07\x64\x65vices\x18\x01 \x03(\x0b\x32\x1e.eventprocessor.DeviceSnapshot\"J\n\x18RecordDeviceStateRequest\x12.\n\x06\x64\x65vice\x18\x01 \x01(\x0b\x32\x1e.eventprocessor.DeviceSnapshot\"\'\n\x19RecordDeviceStateResponse\x12\n\n\x02ok\x18\x01 \x01(\x08\"-\n\x17InvalidateConfigRequest\x12\x12\n\ndevice_key\x18\x01 \x01(\t\".\n\x18InvalidateConfigResponse\x12\x12\n\ndevice_key\x18\x01 \x01(\t\"A\n\x16RequestSnapshotRequest\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\x13\n\x0b\x63\x61mera_keys\x18\x02 \x03(\t\"|\n\rSnapshotEntry\x12\x12\n\ndevice_key\x18\x01 \x01(\t\x12\r\n\x05label\x18\x02 \x01(\t\x12\x0e\n\x06reason\x18\x03 \x01(\t\x12 \n\x13retry_after_seconds\x18\x04 \x01(\x03H\x00\x88\x01\x01\x42\x16\n\x14_retry_after_seconds\"{\n\x17RequestSnapshotResponse\x12\x30\n\trequested\x18\x01 \x03(\x0b\x32\x1d.eventprocessor.SnapshotEntry\x12.\n\x07skipped\x18\x02 \x03(\x0b\x32\x1d.eventprocessor.SnapshotEntry2\xdd\x03\n\x0e\x45ventProcessor\x12\x41\n\x04Ping\x12\x1b.eventprocessor.PingRequest\x1a\x1c.eventprocessor.PingResponse\x12S\n\nGetDevices\x12!.eventprocessor.GetDevicesRequest\x1a\".eventprocessor.GetDevicesResponse\x12h\n\x11RecordDeviceState\x12(.eventprocessor.RecordDeviceStateRequest\x1a).eventprocessor.RecordDeviceStateResponse\x12\x65\n\x10InvalidateConfig\x12\'.eventprocessor.InvalidateConfigRequest\x1a(.eventprocessor.InvalidateConfigResponse\x12\x62\n\x0fRequestSnapshot\x12&.eventprocessor.RequestSnapshotRequest\x1a\'.eventprocessor.RequestSnapshotResponseB;Z9github.com/tailucas/event-processor/internal/grpc/gen;genb\x06proto3')
 
 _builder.BuildMessageAndEnumDescriptors(DESCRIPTOR, globals())
 _builder.BuildTopDescriptorsAndMessages(DESCRIPTOR, 'internal.grpc.proto.event_processor_pb2', globals())
@@ -28,27 +28,27 @@ if _descriptor._USE_C_DESCRIPTORS == False:
   _PINGRESPONSE._serialized_start=76
   _PINGRESPONSE._serialized_end=106
   _DEVICESNAPSHOT._serialized_start=109
-  _DEVICESNAPSHOT._serialized_end=602
-  _DEVICESNAPSHOT_STATESENTRY._serialized_start=557
-  _DEVICESNAPSHOT_STATESENTRY._serialized_end=602
-  _GETDEVICESREQUEST._serialized_start=604
-  _GETDEVICESREQUEST._serialized_end=623
-  _GETDEVICESRESPONSE._serialized_start=625
-  _GETDEVICESRESPONSE._serialized_end=694
-  _RECORDDEVICESTATEREQUEST._serialized_start=696
-  _RECORDDEVICESTATEREQUEST._serialized_end=770
-  _RECORDDEVICESTATERESPONSE._serialized_start=772
-  _RECORDDEVICESTATERESPONSE._serialized_end=811
-  _INVALIDATECONFIGREQUEST._serialized_start=813
-  _INVALIDATECONFIGREQUEST._serialized_end=858
-  _INVALIDATECONFIGRESPONSE._serialized_start=860
-  _INVALIDATECONFIGRESPONSE._serialized_end=906
-  _REQUESTSNAPSHOTREQUEST._serialized_start=908
-  _REQUESTSNAPSHOTREQUEST._serialized_end=973
-  _SNAPSHOTENTRY._serialized_start=975
-  _SNAPSHOTENTRY._serialized_end=1070
-  _REQUESTSNAPSHOTRESPONSE._serialized_start=1072
-  _REQUESTSNAPSHOTRESPONSE._serialized_end=1195
-  _EVENTPROCESSOR._serialized_start=1198
-  _EVENTPROCESSOR._serialized_end=1675
+  _DEVICESNAPSHOT._serialized_end=672
+  _DEVICESNAPSHOT_STATESENTRY._serialized_start=572
+  _DEVICESNAPSHOT_STATESENTRY._serialized_end=617
+  _GETDEVICESREQUEST._serialized_start=674
+  _GETDEVICESREQUEST._serialized_end=693
+  _GETDEVICESRESPONSE._serialized_start=695
+  _GETDEVICESRESPONSE._serialized_end=764
+  _RECORDDEVICESTATEREQUEST._serialized_start=766
+  _RECORDDEVICESTATEREQUEST._serialized_end=840
+  _RECORDDEVICESTATERESPONSE._serialized_start=842
+  _RECORDDEVICESTATERESPONSE._serialized_end=881
+  _INVALIDATECONFIGREQUEST._serialized_start=883
+  _INVALIDATECONFIGREQUEST._serialized_end=928
+  _INVALIDATECONFIGRESPONSE._serialized_start=930
+  _INVALIDATECONFIGRESPONSE._serialized_end=976
+  _REQUESTSNAPSHOTREQUEST._serialized_start=978
+  _REQUESTSNAPSHOTREQUEST._serialized_end=1043
+  _SNAPSHOTENTRY._serialized_start=1045
+  _SNAPSHOTENTRY._serialized_end=1169
+  _REQUESTSNAPSHOTRESPONSE._serialized_start=1171
+  _REQUESTSNAPSHOTRESPONSE._serialized_end=1294
+  _EVENTPROCESSOR._serialized_start=1297
+  _EVENTPROCESSOR._serialized_end=1774
 # @@protoc_insertion_point(module_scope)

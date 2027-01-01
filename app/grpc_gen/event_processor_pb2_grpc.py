@@ -2,7 +2,7 @@
 """Client and server classes corresponding to protobuf-defined services."""
 import grpc
 
-from . import event_processor_pb2 as event_processor_pb2
+from . import event_processor_pb2 as internal_dot_grpc_dot_proto_dot_event__processor__pb2
 
 
 class EventProcessorStub(object):
@@ -17,28 +17,28 @@ class EventProcessorStub(object):
         """
         self.Ping = channel.unary_unary(
                 '/eventprocessor.EventProcessor/Ping',
-                request_serializer=event_processor_pb2.PingRequest.SerializeToString,
-                response_deserializer=event_processor_pb2.PingResponse.FromString,
+                request_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingRequest.SerializeToString,
+                response_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingResponse.FromString,
                 )
         self.GetDevices = channel.unary_unary(
                 '/eventprocessor.EventProcessor/GetDevices',
-                request_serializer=event_processor_pb2.GetDevicesRequest.SerializeToString,
-                response_deserializer=event_processor_pb2.GetDevicesResponse.FromString,
+                request_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesRequest.SerializeToString,
+                response_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesResponse.FromString,
                 )
         self.RecordDeviceState = channel.unary_unary(
                 '/eventprocessor.EventProcessor/RecordDeviceState',
-                request_serializer=event_processor_pb2.RecordDeviceStateRequest.SerializeToString,
-                response_deserializer=event_processor_pb2.RecordDeviceStateResponse.FromString,
+                request_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateRequest.SerializeToString,
+                response_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateResponse.FromString,
                 )
         self.InvalidateConfig = channel.unary_unary(
                 '/eventprocessor.EventProcessor/InvalidateConfig',
-                request_serializer=event_processor_pb2.InvalidateConfigRequest.SerializeToString,
-                response_deserializer=event_processor_pb2.InvalidateConfigResponse.FromString,
+                request_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigRequest.SerializeToString,
+                response_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigResponse.FromString,
                 )
         self.RequestSnapshot = channel.unary_unary(
                 '/eventprocessor.EventProcessor/RequestSnapshot',
-                request_serializer=event_processor_pb2.RequestSnapshotRequest.SerializeToString,
-                response_deserializer=event_processor_pb2.RequestSnapshotResponse.FromString,
+                request_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotRequest.SerializeToString,
+                response_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotResponse.FromString,
                 )
 
 
@@ -85,28 +85,28 @@ def add_EventProcessorServicer_to_server(servicer, server):
     rpc_method_handlers = {
             'Ping': grpc.unary_unary_rpc_method_handler(
                     servicer.Ping,
-                    request_deserializer=event_processor_pb2.PingRequest.FromString,
-                    response_serializer=event_processor_pb2.PingResponse.SerializeToString,
+                    request_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingRequest.FromString,
+                    response_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingResponse.SerializeToString,
             ),
             'GetDevices': grpc.unary_unary_rpc_method_handler(
                     servicer.GetDevices,
-                    request_deserializer=event_processor_pb2.GetDevicesRequest.FromString,
-                    response_serializer=event_processor_pb2.GetDevicesResponse.SerializeToString,
+                    request_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesRequest.FromString,
+                    response_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesResponse.SerializeToString,
             ),
             'RecordDeviceState': grpc.unary_unary_rpc_method_handler(
                     servicer.RecordDeviceState,
-                    request_deserializer=event_processor_pb2.RecordDeviceStateRequest.FromString,
-                    response_serializer=event_processor_pb2.RecordDeviceStateResponse.SerializeToString,
+                    request_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateRequest.FromString,
+                    response_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateResponse.SerializeToString,
             ),
             'InvalidateConfig': grpc.unary_unary_rpc_method_handler(
                     servicer.InvalidateConfig,
-                    request_deserializer=event_processor_pb2.InvalidateConfigRequest.FromString,
-                    response_serializer=event_processor_pb2.InvalidateConfigResponse.SerializeToString,
+                    request_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigRequest.FromString,
+                    response_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigResponse.SerializeToString,
             ),
             'RequestSnapshot': grpc.unary_unary_rpc_method_handler(
                     servicer.RequestSnapshot,
-                    request_deserializer=event_processor_pb2.RequestSnapshotRequest.FromString,
-                    response_serializer=event_processor_pb2.RequestSnapshotResponse.SerializeToString,
+                    request_deserializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotRequest.FromString,
+                    response_serializer=internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotResponse.SerializeToString,
             ),
     }
     generic_handler = grpc.method_handlers_generic_handler(
@@ -131,8 +131,8 @@ class EventProcessor(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/eventprocessor.EventProcessor/Ping',
-            event_processor_pb2.PingRequest.SerializeToString,
-            event_processor_pb2.PingResponse.FromString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingRequest.SerializeToString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.PingResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -148,8 +148,8 @@ class EventProcessor(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/eventprocessor.EventProcessor/GetDevices',
-            event_processor_pb2.GetDevicesRequest.SerializeToString,
-            event_processor_pb2.GetDevicesResponse.FromString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesRequest.SerializeToString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.GetDevicesResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -165,8 +165,8 @@ class EventProcessor(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/eventprocessor.EventProcessor/RecordDeviceState',
-            event_processor_pb2.RecordDeviceStateRequest.SerializeToString,
-            event_processor_pb2.RecordDeviceStateResponse.FromString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateRequest.SerializeToString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.RecordDeviceStateResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -182,8 +182,8 @@ class EventProcessor(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/eventprocessor.EventProcessor/InvalidateConfig',
-            event_processor_pb2.InvalidateConfigRequest.SerializeToString,
-            event_processor_pb2.InvalidateConfigResponse.FromString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigRequest.SerializeToString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.InvalidateConfigResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)
 
@@ -199,7 +199,7 @@ class EventProcessor(object):
             timeout=None,
             metadata=None):
         return grpc.experimental.unary_unary(request, target, '/eventprocessor.EventProcessor/RequestSnapshot',
-            event_processor_pb2.RequestSnapshotRequest.SerializeToString,
-            event_processor_pb2.RequestSnapshotResponse.FromString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotRequest.SerializeToString,
+            internal_dot_grpc_dot_proto_dot_event__processor__pb2.RequestSnapshotResponse.FromString,
             options, channel_credentials,
             insecure, call_credentials, compression, wait_for_ready, timeout, metadata)

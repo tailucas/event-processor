@@ -151,7 +151,7 @@ func (s *Server) requestRingSnapshot(device dev.DeviceSnapshot, resp *gen.Reques
 	now := time.Now()
 	if ok && now.Sub(prev) < onDemandMinInterval {
 		retry := int64((onDemandMinInterval - now.Sub(prev)).Seconds())
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "recently_requested", RetryAfterSeconds: retry})
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "recently_requested", RetryAfterSeconds: &retry})
 		return
 	}
 	topic := "ring/" + device.LocationID + "/camera/" + device.DeviceKey + "/take_snapshot/command"
@@ -192,13 +192,16 @@ func toProto(d *dev.DeviceSnapshot) *gen.DeviceSnapshot {
 		States:           d.States,
 	}
 	if d.BatteryLevel != nil {
-		p.BatteryLevel = int32(*d.BatteryLevel)
+		v := int32(*d.BatteryLevel)
+		p.BatteryLevel = &v
 	}
 	if d.BatteryLife != nil {
-		p.BatteryLife = int32(*d.BatteryLife)
+		v := int32(*d.BatteryLife)
+		p.BatteryLife = &v
 	}
 	if d.WirelessSignal != nil {
-		p.WirelessSignal = int32(*d.WirelessSignal)
+		v := int32(*d.WirelessSignal)
+		p.WirelessSignal = &v
 	}
 	return p
 }
@@ -221,16 +224,16 @@ func fromProto(p *gen.DeviceSnapshot) dev.DeviceSnapshot {
 		LastSeen:         p.LastSeen,
 		States:           p.States,
 	}
-	if p.BatteryLevel != 0 {
-		v := int(p.BatteryLevel)
+	if p.BatteryLevel != nil {
+		v := int(*p.BatteryLevel)
 		d.BatteryLevel = &v
 	}
-	if p.BatteryLife != 0 {
-		v := int(p.BatteryLife)
+	if p.BatteryLife != nil {
+		v := int(*p.BatteryLife)
 		d.BatteryLife = &v
 	}
-	if p.WirelessSignal != 0 {
-		v := int(p.WirelessSignal)
+	if p.WirelessSignal != nil {
+		v := int(*p.WirelessSignal)
 		d.WirelessSignal = &v
 	}
 	return d

@@ -31,6 +31,7 @@ from opentelemetry.trace import SpanKind, StatusCode
 from pydantic import BaseModel, ConfigDict
 from pylru import lrucache
 from pytz import timezone
+import requests
 import schedule
 from schedule import ScheduleValueError
 import sentry_sdk
@@ -68,6 +69,7 @@ import zmq.asyncio
 from zmq.asyncio import Poller
 from zmq.error import Again, ZMQError
 
+from app.backend import use_go_backend
 from app.ring_report import format_ring_devices, split_message
 from app.schedule_time import normalize_schedule_time
 from app.snapshot_command import format_snapshot_result, select_cameras
@@ -1528,9 +1530,31 @@ def _trace_headers() -> dict[str, str]:
 
 
 def fetch_ring_devices(headers: dict[str, str] | None = None) -> list[dict]:
-    """Read the latest per-device state from the event processor (gRPC preferred)."""
-    from app.grpc_client import fetch_ring_devices_grpc
-    return fetch_ring_devices_grpc()
+    """Read the latest per-device state from the event processor.
+
+    When USE_GO_APP=true the Go processor is queried over gRPC; otherwise the
+    legacy Java HTTP endpoint is used.
+    """
+    if use_go_backend():
+        from app.grpc_client import fetch_ring_devices_grpc
+        return fetch_ring_devices_grpc()
+    api_server = app_config.get("app", "event_processor_address")
+    api_method = "devices"
+    response = requests.get(url=f"{api_server}/{api_method}", headers=headers, timeout=10)
+    response.raise_for_status()
+    devices = response.json()
+    if not isinstance(devices, list):
+        raise ValueError(f"Unexpected {api_method} payload")
+    log.info(
+        "Fetched Ring device state",
+        extra={
+            "api_server": api_server,
+            "api_method": api_method,
+            "device_count": len(devices),
+            "status_code": response.status_code,
+        },
+    )
+    return devices
 
 
 def snapshot_camera_outputs() -> list[dict]:
@@ -1556,7 +1580,7 @@ def request_camera_snapshots(
     camera_keys: list[str] | None = None,
     headers: dict[str, str] | None = None,
 ) -> dict:
-    """Ask the Java event processor for on-demand camera snapshots.
+    """Ask the event processor for on-demand camera snapshots.
 
     ``device_key`` addresses a Ring camera; ``camera_keys`` address the cameras the
     snapshot processor captures from, which are triggered over the control exchange.
@@ -1568,9 +1592,38 @@ def request_camera_snapshots(
     event loop, because ``run_in_executor`` does not propagate the active context
     into the worker thread.
     """
-    from app.grpc_client import request_snapshot_grpc
-    return request_snapshot_grpc(device_key=device_key, camera_keys=camera_keys)
-
+    if use_go_backend():
+        from app.grpc_client import request_snapshot_grpc
+        return request_snapshot_grpc(device_key=device_key, camera_keys=camera_keys)
+    api_server = app_config.get("app", "event_processor_address")
+    api_method = "snapshot"
+    params: list[tuple[str, str]] = []
+    if device_key:
+        params.append(("device_key", device_key))
+    for camera_key in camera_keys or []:
+        params.append(("camera_key", camera_key))
+    response = requests.post(
+        url=f"{api_server}/{api_method}",
+        params=params or None,
+        headers=headers,
+        timeout=30,
+    )
+    response.raise_for_status()
+    result = response.json()
+    if not isinstance(result, dict):
+        raise ValueError(f"Unexpected {api_method} payload")
+    log.info(
+        "Snapshot request accepted",
+        extra={
+            "api_server": api_server,
+            "api_method": api_method,
+            "device_key": device_key,
+            "requested_count": len(result.get("requested") or []),
+            "skipped_count": len(result.get("skipped") or []),
+            "status_code": response.status_code,
+        },
+    )
+    return result
 
 
 async def telegram_bot_ring(update: Update, context: TelegramContextTypes.DEFAULT_TYPE) -> None:
@@ -1732,8 +1785,30 @@ async def telegram_error_handler(update: Update, context: TelegramContextTypes.D
 
 
 def invalidate_remote_config(device_key):
-    from app.grpc_client import invalidate_config_grpc
-    invalidate_config_grpc(device_key)
+    if use_go_backend():
+        from app.grpc_client import invalidate_config_grpc
+        invalidate_config_grpc(device_key)
+        return
+    api_server = app_config.get("app", "event_processor_address")
+    api_method = "invalidate_config"
+    try:
+        response = requests.post(url=f"{api_server}/{api_method}", params={"device_key": device_key})
+        log.debug(
+            "Remote config invalidation response",
+            extra={
+                "status_code": response.status_code,
+                "api_method": api_method,
+                "api_server": api_server,
+                "device_key": device_key,
+                "response": str(response),
+            },
+        )
+    except requests.exceptions.ConnectionError as e:
+        log.warning(
+            "Unable to invalidate remote configuration",
+            extra={"api_method": api_method, "api_server": api_server, "device_key": device_key},
+            exc_info=e,
+        )
 
 
 class BotMessage(BaseModel):

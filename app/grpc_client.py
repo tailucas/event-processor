@@ -15,23 +15,47 @@ def channel():
     return grpc.insecure_channel(f"{host}:{port}")
 
 
+def device_snapshot_to_dict(snapshot: Any) -> dict[str, Any]:
+    """Convert a protobuf DeviceSnapshot to the JSON shape of GET /devices."""
+    return {
+        "deviceKey": snapshot.device_key,
+        "component": snapshot.component,
+        "locationId": snapshot.location_id,
+        "label": snapshot.label,
+        "model": snapshot.model,
+        "availability": snapshot.availability,
+        "batteryLevel": snapshot.battery_level if snapshot.HasField("battery_level") else None,
+        "batteryLife": snapshot.battery_life if snapshot.HasField("battery_life") else None,
+        "batteryStatus": snapshot.battery_status,
+        "wirelessSignal": snapshot.wireless_signal if snapshot.HasField("wireless_signal") else None,
+        "wirelessNetwork": snapshot.wireless_network,
+        "tamperStatus": snapshot.tamper_status,
+        "commStatus": snapshot.comm_status,
+        "linkQuality": snapshot.link_quality,
+        "firmwareStatus": snapshot.firmware_status,
+        "deviceReportedAt": snapshot.device_reported_at,
+        "lastSeen": snapshot.last_seen,
+        "states": dict(snapshot.states),
+    }
+
+
+def snapshot_entry_to_dict(entry: Any) -> dict[str, Any]:
+    result: dict[str, Any] = {
+        "device_key": entry.device_key,
+        "label": entry.label,
+    }
+    if entry.reason:
+        result["reason"] = entry.reason
+    if entry.HasField("retry_after_seconds"):
+        result["retry_after_seconds"] = entry.retry_after_seconds
+    return result
+
+
 def fetch_ring_devices_grpc() -> list[dict[str, Any]]:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
         resp = stub.GetDevices(pb2.GetDevicesRequest(), timeout=5)
-        return [
-            {
-                "deviceKey": d.device_key,
-                "component": d.component,
-                "locationId": d.location_id,
-                "label": d.label,
-                "model": d.model,
-                "availability": d.availability,
-                "batteryLevel": d.battery_level if d.battery_level else None,
-                "states": dict(d.states),
-            }
-            for d in resp.devices
-        ]
+        return [device_snapshot_to_dict(d) for d in resp.devices]
 
 
 def request_snapshot_grpc(device_key=None, camera_keys=None) -> dict[str, Any]:
@@ -40,8 +64,8 @@ def request_snapshot_grpc(device_key=None, camera_keys=None) -> dict[str, Any]:
         req = pb2.RequestSnapshotRequest(device_key=device_key or "", camera_keys=camera_keys or [])
         resp = stub.RequestSnapshot(req, timeout=5)
         return {
-            "requested": [{"device_key": r.device_key, "label": r.label} for r in resp.requested],
-            "skipped": [{"device_key": s.device_key, "label": s.label, "reason": s.reason} for s in resp.skipped],
+            "requested": [snapshot_entry_to_dict(r) for r in resp.requested],
+            "skipped": [snapshot_entry_to_dict(s) for s in resp.skipped],
         }
 
 
