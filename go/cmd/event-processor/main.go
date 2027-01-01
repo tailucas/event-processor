@@ -127,9 +127,13 @@ func main() {
 		mqttHost = "localhost"
 	}
 	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
+	rd := dev.NewRingDiscovery()
 	if mqttClient != nil {
-		rd := dev.NewRingDiscovery()
-	_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd))
+		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd))
+		if isFeatureEnabled("send-home-assistant-discovery") {
+			_ = mqttClient.Publish("homeassistant/status", []byte("online"))
+		}
+		rd.MarkDiscoveryRequested()
 	}
 
 	srv := grpc.NewServer()
@@ -161,22 +165,23 @@ func main() {
 		}
 	}
 	ringRequired := os.Getenv("RING_DISCOVERY_REQUIRED") == "true"
-	rd := dev.NewRingDiscovery()
-	if mqttClient != nil {
-		rd.MarkDiscoveryRequested()
-	}
 	// await
 	if ringTimeoutSec > 0 {
 		ok := rd.AwaitInformation(time.Duration(ringTimeoutSec) * time.Second)
 		if !ok {
 			log.Printf("No Ring device information after MQTT discovery")
+			if isFeatureEnabled("pager-duty-tickets") && pagerDuty != nil {
+				_, _ = pagerDuty.Trigger(context.Background(), appName+"-ring-discovery", appName+": no Ring device information after MQTT discovery", deviceName, "critical")
+			}
 			if ringRequired {
 				log.Fatalf("Exiting, Ring device information is required")
 			}
 			go func() {
 				if rd.AwaitInformation(12 * time.Hour) {
 					log.Printf("Ring device information arrived after startup check")
-					// resolve incident placeholder
+					if isFeatureEnabled("pager-duty-tickets") && pagerDuty != nil {
+						_, _ = pagerDuty.Resolve(context.Background(), appName+"-ring-discovery")
+					}
 				}
 			}()
 		} else {
