@@ -25,7 +25,7 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 		return
 	}
 	exchangeName := "home_automation"
-	if err := ch.ExchangeDeclare(exchangeName, "topic", true, false, false, false, nil); err != nil {
+	if err := ch.ExchangeDeclare(exchangeName, "topic", false, false, false, false, nil); err != nil {
 		slog.Warn("exchange declare", "err", err)
 	}
 	q, err := ch.QueueDeclare("", false, true, true, false, nil)
