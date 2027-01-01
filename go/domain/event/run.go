@@ -247,7 +247,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 
 	linkedOutputs, err := dc.FetchLinkedOutputs(deviceKey)
 	if err != nil || linkedOutputs == nil || len(linkedOutputs) == 0 {
-		slog.Warn("No output links found for active device", "device_description", deviceDesc)
+		// An active input with no linked output is a normal configuration (for
+		// example a sensor that only feeds Home Assistant), not a warning.
+		slog.Debug("No output links found for active device", "device_description", deviceDesc)
 		if err != nil {
 			sentry.CaptureException(err)
 		}
