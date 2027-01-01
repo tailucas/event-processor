@@ -2,7 +2,7 @@ package event
 
 import (
 	"context"
-	"encoding/json"
+	"github.com/vmihailenco/msgpack/v5"
 	"fmt"
 	"regexp"
 	"strings"
@@ -69,7 +69,7 @@ func PublishRequestedTrigger(conn *amqp.Connection, outputConfig *cfg.OutputConf
 		root[k] = v
 	}
 
-	wire, err := json.Marshal(root)
+	wire, err := msgpack.Marshal(root)
 	if err != nil {
 		return false
 	}

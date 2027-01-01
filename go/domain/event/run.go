@@ -4,14 +4,23 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/vmihailenco/msgpack/v5"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	dev "github.com/tailucas/event-processor/domain/device"
 )
 
-// Run processes the event. Simplified port of Java Event.run.
+var (
+	triggerLatchHistory  = dev.NewTriggerHistory()
+	triggerMultiHistory  = dev.NewTriggerHistory()
+	triggerOutputHistory = dev.NewTriggerHistory()
+)
+
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
-	now := time.Now().UnixMilli()
-	_ = now
+	nowMs := time.Now().UnixMilli()
+	_ = nowMs
 	if e.Device == nil {
 		slog.Debug("Source posts no device details", "source", e.Source, "device_update", e.DeviceUpdate)
 		return
@@ -23,15 +32,18 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	deviceLabel := e.Device.GetDeviceLabel()
 	deviceType := e.Device.GetDeviceType()
+	deviceDesc := deviceLabel
+	if deviceDesc == "" {
+		deviceDesc = deviceKey
+	}
 	slog.Debug("Device identity", "device_type", deviceType, "device_key", deviceKey, "device_label", deviceLabel)
 
-	// heartbeat handling (simplified)
+	// heartbeat handling
 	if e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat.") {
-		slog.Debug("Heartbeat", "source", e.Source)
+		slog.Debug("Heartbeat", "source", e.Source, "device_description", deviceDesc)
 		if dc != nil {
 			_ = dc.PostDeviceInfo(e.Device)
 		}
-		// if not carries event, return
 		if !carriesEvent(e.Device) {
 			return
 		}
@@ -43,29 +55,125 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	deviceConfig, err := dc.FetchInputDeviceConfig(deviceKey)
 	if err != nil || deviceConfig == nil {
-		slog.Warn("Device has no input configuration", "device_key", deviceKey, "source", e.Source)
+		slog.Warn("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
 		return
 	}
-	// wouldTriggerOutput not fully ported; assume true for now
-	slog.Debug("Configuration", "device", deviceLabel, "config", deviceConfig)
+	if !e.Device.WouldTriggerOutput(deviceConfig) {
+		triggerLatchHistory.UnTriggered(deviceKey)
+		slog.Debug("Device does not trigger any outputs based on current configuration or state", "device_description", deviceDesc)
+		return
+	}
 
-	// linked outputs
-	// (placeholder: no DB link fetch in simplified version)
-	_ = deviceConfig
-	_ = e.Conn
+	// rate limit 1 - trigger latch
+	triggerMultiHistory.Triggered(deviceKey)
+	secondsSinceLast := triggerLatchHistory.SecondsSinceLastTriggered(deviceKey)
+	if secondsSinceLast != nil && deviceConfig.TriggerLatchDuration != nil {
+		if triggerLatchHistory.TriggeredWithin(deviceKey, *deviceConfig.TriggerLatchDuration) {
+			slog.Info("Device has been triggered already within the latch duration", "device_description", deviceDesc, "trigger_latch_duration", *deviceConfig.TriggerLatchDuration)
+			return
+		}
+	}
+	// rate limit 2 - multi trigger
+	if deviceConfig.MultiTriggerRate != nil && deviceConfig.MultiTriggerInterval != nil {
+		if !triggerMultiHistory.IsMultiTriggered(deviceKey, *deviceConfig.MultiTriggerRate, *deviceConfig.MultiTriggerInterval) {
+			slog.Info("Device has not yet triggered the required times within the interval", "device_description", deviceDesc, "multi_trigger_rate", *deviceConfig.MultiTriggerRate, "multi_trigger_interval", *deviceConfig.MultiTriggerInterval)
+			return
+		}
+	}
+	triggerLatchHistory.Triggered(deviceKey)
+	if !deviceConfig.IsDeviceEnabled() {
+		slog.Warn("Device is disabled but would otherwise trigger outputs", "device_description", deviceDesc, "trigger_state", e.Device.TriggerStateDescription)
+		return
+	}
+	triggeredDuration := triggerLatchHistory.GetTriggeredDuration(deviceKey)
+	if triggeredDuration == nil {
+		v := int64(0)
+		triggeredDuration = &v
+	}
+
+	linkedOutputs, err := dc.FetchLinkedOutputs(deviceKey)
+	if err != nil || linkedOutputs == nil || len(linkedOutputs) == 0 {
+		slog.Warn("No output links found for active device", "device_description", deviceDesc)
+		return
+	}
+	slog.Info("Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))
+
+	// publish to each output
+	if e.Conn != nil {
+		ch, err := e.Conn.Channel()
+		if err == nil {
+			defer ch.Close()
+			_ = ch.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil)
+			unixTime := time.Now().Unix()
+			for _, output := range linkedOutputs {
+				if !output.IsDeviceEnabled() {
+					slog.Warn("Device does not trigger output because output is not enabled", "device_description", deviceDesc, "output_device", output.DeviceLabel)
+					continue
+				}
+				if output.TriggerInterval != nil && triggerOutputHistory.TriggeredWithin(output.DeviceKey, *output.TriggerInterval) {
+					slog.Warn("Output device has been triggered already within the trigger interval", "output_device", output.DeviceLabel, "trigger_interval", *output.TriggerInterval)
+					continue
+				}
+				root := map[string]interface{}{
+					"timestamp":        unixTime,
+					"active_input":    e.Device,
+					"output_triggered": output,
+				}
+				wire, err := msgpack.Marshal(root)
+				if err != nil {
+					slog.Warn("marshal failed", "err", err)
+					continue
+				}
+				routingKey := output.TriggerTopic
+				if routingKey == "" {
+					routingKey = "event.trigger.output"
+				}
+				routingKey = toLower(routingKey)
+				err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
+					ContentType: "application/x-msgpack",
+					Body:        wire,
+					Expiration:  "60000",
+				})
+				if err == nil {
+					triggerOutputHistory.Triggered(output.DeviceKey)
+					slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
+				}
+			}
+		}
+	}
+
+	// escalation
+	if deviceConfig.ActivationEscalation != nil {
+		if triggerLatchHistory.IsTriggeredFor(deviceKey, *deviceConfig.ActivationEscalation) {
+			slog.Warn("Device has been triggered beyond escalation threshold, requires escalation", "device_description", deviceDesc, "activation_escalation", *deviceConfig.ActivationEscalation)
+		}
+	}
+	_ = triggeredDuration
 }
 
-func contains(s, sub string) bool { return len(s) >= len(sub) && (func() bool {
+func contains(s, sub string) bool {
 	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub { return true }
+		if s[i:i+len(sub)] == sub {
+			return true
+		}
 	}
 	return false
-})() }
+}
 
 func carriesEvent(d *dev.Device) bool {
-	// camera carries event if image present
 	if d.GetType() == dev.TypeCamera {
 		return len(d.Image) > 0
 	}
 	return true
+}
+
+func toLower(s string) string {
+	// avoid strings import? add
+	b := []byte(s)
+	for i := range b {
+		if b[i] >= 'A' && b[i] <= 'Z' {
+			b[i] += 'a' - 'A'
+		}
+	}
+	return string(b)
 }

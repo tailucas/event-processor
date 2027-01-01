@@ -1,7 +1,10 @@
 package device
 
 import (
+	"strings"
 	"time"
+
+	config "github.com/tailucas/event-processor/domain/config"
 )
 
 type Type string
@@ -119,4 +122,19 @@ func (d *Device) GetDeviceByType() *Device {
 	default:
 		return d
 	}
+}
+
+func (d *Device) WouldTriggerOutput(ic *config.InputConfig) bool {
+	// minimal: detector active states
+	switch d.GetType() {
+	case TypeDetector:
+		st := strings.ToLower(d.State)
+		return st == "active" || st == "on" || st == "triggered"
+	case TypeCamera:
+		return len(d.Image) > 0
+	case TypeSensor:
+		// simplified: active flag not tracked; treat sample presence
+		return d.SampleValue != nil
+	}
+	return false
 }

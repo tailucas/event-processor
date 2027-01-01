@@ -87,3 +87,11 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 	defer resp.Body.Close()
 	return nil
 }
+
+func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig, error) {
+	var out []cfg.OutputConfig
+	if err := d.get("/api/output_link", deviceKey, &out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}

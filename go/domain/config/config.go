@@ -13,10 +13,10 @@ type InputConfig struct {
 	AutoScheduleEnable    string `json:"auto_schedule_enable"`
 	AutoScheduleDisable   string `json:"auto_schedule_disable"`
 	DeviceEnabled         *bool  `json:"device_enabled"`
-	TriggerLatchDuration  int    `json:"trigger_latch_duration"`
-	MultiTriggerRate      int    `json:"multi_trigger_rate"`
-	MultiTriggerInterval  int    `json:"multi_trigger_interval"`
-	ActivationEscalation  int    `json:"activation_escalation"`
+	TriggerLatchDuration  *int   `json:"trigger_latch_duration"`
+	MultiTriggerRate      *int   `json:"multi_trigger_rate"`
+	MultiTriggerInterval  *int   `json:"multi_trigger_interval"`
+	ActivationEscalation  *int   `json:"activation_escalation"`
 	GroupName             string `json:"group_name"`
 	InfoNotify            bool   `json:"info_notify"`
 }
@@ -29,7 +29,7 @@ type OutputConfig struct {
 	DeviceLabel        string `json:"device_label"`
 	DeviceParams       string `json:"device_params"`
 	TriggerTopic       string `json:"trigger_topic"`
-	TriggerInterval    int    `json:"trigger_interval"`
+	TriggerInterval    *int   `json:"trigger_interval"`
 	DeviceEnabled      *bool  `json:"device_enabled"`
 	AutoSchedule       bool   `json:"auto_schedule"`
 	AutoScheduleEnable string `json:"auto_schedule_enable"`
@@ -93,4 +93,13 @@ func UpdateMeterConfig(mc *MeterConfig, registerValue int, meterValue *int) floa
 
 func formatFloat(v float64, prec int) string {
 	return fmt.Sprintf("%.*f", prec, v)
+}
+
+func (i *InputConfig) IsDeviceEnabled() bool {
+	if i.DeviceEnabled == nil { return false }
+	return *i.DeviceEnabled
+}
+func (o *OutputConfig) IsDeviceEnabled() bool {
+	if o.DeviceEnabled == nil { return false }
+	return *o.DeviceEnabled
 }
