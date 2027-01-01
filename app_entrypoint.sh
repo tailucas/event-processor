@@ -14,3 +14,23 @@ export JAVA_TOOL_OPTIONS="${JAVA_TOOL_OPTIONS:-} -Djdk.httpclient.keepalive.time
 
 # Refresh local SQLite
 /opt/app/backup_db.sh time
+
+
+# optional Go application (replaces the Java event processor)
+if [ "${RUN_GO_BINARY:-}" == "true" ]; then
+  cat << EOF >> /opt/app/supervisord.conf
+[program:gobin]
+command=/opt/app/event-processor
+directory=/opt/app/
+user=app
+autorestart=unexpected
+stopwaitsecs=30
+stdout_events_enabled=true
+stdout_logfile=/dev/stdout
+stdout_logfile_maxbytes=0
+stderr_events_enabled=true
+stderr_logfile=/dev/stderr
+stderr_logfile_maxbytes=0
+redirect_stderr=false
+EOF
+fi
