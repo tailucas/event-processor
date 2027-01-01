@@ -849,3 +849,13 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
 [telegram-shield]: https://img.shields.io/static/v1?style=for-the-badge&message=Telegram&color=26A5E4&logo=Telegram&logoColor=FFFFFF&label=
 [zmq-url]: https://zeromq.org/
 [zmq-shield]: https://img.shields.io/static/v1?style=for-the-badge&message=ZeroMQ&color=DF0000&logo=ZeroMQ&logoColor=FFFFFF&label=
+
+## Go port (in progress)
+
+A Go implementation of the Java event processor lives under `go/`. It builds with:
+
+```sh
+cd go && go build ./... && go test ./...
+```
+
+The Go app exposes a gRPC `EventProcessor` service (see `go/internal/grpc/proto/event_processor.proto`) used by the Python side-car, with HTTP fallback retained in `app/__main__.py`.
