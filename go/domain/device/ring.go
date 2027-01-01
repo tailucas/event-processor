@@ -68,9 +68,9 @@ type Ring struct {
 }
 
 const (
-	RingBatteryLevelMetric  = "ring_battery_level"
+	RingBatteryLevelMetric   = "ring_battery_level"
 	RingWirelessSignalMetric = "ring_wireless_signal"
-	RingBatteryLifeMetric   = "ring_battery_life"
+	RingBatteryLifeMetric    = "ring_battery_life"
 )
 
 var ringTriggers = map[string]bool{
@@ -319,9 +319,9 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 
 func (r *Ring) postHealthMetrics() {
 	healthTags := map[string]string{
-		"input_label":          tagValue(r.discoveredDeviceLabel()),
-		"ring_device_id":       tagValue(r.DeviceId),
-		"ring_component_name":  tagValue(r.ComponentName),
+		"input_label":         tagValue(r.discoveredDeviceLabel()),
+		"ring_device_id":      tagValue(r.DeviceId),
+		"ring_component_name": tagValue(r.ComponentName),
 	}
 	if r.BatteryLevel != nil {
 		v := float64(*r.BatteryLevel)

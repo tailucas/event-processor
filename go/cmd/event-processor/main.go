@@ -159,7 +159,7 @@ func main() {
 	}
 
 	srv := grpc.NewServer()
-	grpcadapter.NewServer(devices, amqpConn, dc).Register(srv)
+	grpcadapter.NewServer(devices, amqpConn, dc, mqttClient).Register(srv)
 
 	lis, err := net.Listen("tcp", cfg.GrpcAddr)
 	if err != nil {

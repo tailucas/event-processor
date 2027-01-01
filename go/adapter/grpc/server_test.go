@@ -17,7 +17,7 @@ import (
 func TestPingAndGetDevices(t *testing.T) {
 	ds := dev.NewDeviceState()
 	ds.MergeSnapshot(dev.DeviceSnapshot{DeviceKey: "k1", Label: "Cam"})
-	srv := NewServer(ds, nil, nil)
+	srv := NewServer(ds, nil, nil, nil)
 	lis := bufconn.Listen(1024 * 1024)
 	gs := grpc.NewServer()
 	srv.Register(gs)
@@ -44,7 +44,7 @@ func TestPingAndGetDevices(t *testing.T) {
 func TestRecordAndInvalidate(t *testing.T) {
 	ds := dev.NewDeviceState()
 	dc := configadapter.New("localhost", "0")
-	srv := NewServer(ds, nil, dc)
+	srv := NewServer(ds, nil, dc, nil)
 	lis := bufconn.Listen(1024 * 1024)
 	gs := grpc.NewServer()
 	srv.Register(gs)

@@ -2,7 +2,6 @@ package device
 
 import (
 	"testing"
-
 )
 
 func TestRingTopicParsing(t *testing.T) {

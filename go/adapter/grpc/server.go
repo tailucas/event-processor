@@ -2,11 +2,14 @@ package grpcadapter
 
 import (
 	"context"
+	"sync"
+	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"google.golang.org/grpc"
 
+	"github.com/tailucas/event-processor/adapter/mqtt"
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	dev "github.com/tailucas/event-processor/domain/device"
 	event "github.com/tailucas/event-processor/domain/event"
@@ -19,10 +22,13 @@ type Server struct {
 	Devices      *dev.DeviceState
 	RabbitConn   *amqp.Connection
 	DeviceConfig *configadapter.DeviceConfig
+	MQTTClient   *mqtt.Client
+	lastRequests map[string]time.Time
+	lastMu       sync.Mutex
 }
 
-func NewServer(devices *dev.DeviceState, rabbit *amqp.Connection, dc *configadapter.DeviceConfig) *Server {
-	return &Server{Devices: devices, RabbitConn: rabbit, DeviceConfig: dc}
+func NewServer(devices *dev.DeviceState, rabbit *amqp.Connection, dc *configadapter.DeviceConfig, mqttClient *mqtt.Client) *Server {
+	return &Server{Devices: devices, RabbitConn: rabbit, DeviceConfig: dc, MQTTClient: mqttClient, lastRequests: make(map[string]time.Time)}
 }
 
 func (s *Server) Register(srv *grpc.Server) {
@@ -58,7 +64,25 @@ func (s *Server) InvalidateConfig(ctx context.Context, req *gen.InvalidateConfig
 
 func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRequest) (*gen.RequestSnapshotResponse, error) {
 	resp := &gen.RequestSnapshotResponse{}
-	// camera keys path
+	if req.DeviceKey == "" {
+		for _, d := range s.Devices.GetDevices() {
+			if d.Component == "camera" {
+				s.requestRingSnapshot(d, resp, ctx)
+			}
+		}
+	} else {
+		var found *dev.DeviceSnapshot
+		for i := range s.Devices.GetDevices() {
+			d := s.Devices.GetDevices()[i]
+			if d.DeviceKey == req.DeviceKey {
+				found = &d
+				break
+			}
+		}
+		if found != nil {
+			s.requestRingSnapshot(*found, resp, ctx)
+		}
+	}
 	for _, ck := range req.CameraKeys {
 		if ck == "" {
 			continue
@@ -86,8 +110,45 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 			continue
 		}
 		resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel})
+		dev.RememberSnapshot(outCfg.DeviceKey, ctx)
 	}
 	return resp, nil
+}
+
+const onDemandMinInterval = 10 * time.Second
+
+func (s *Server) requestRingSnapshot(device dev.DeviceSnapshot, resp *gen.RequestSnapshotResponse, ctx context.Context) {
+	if device.Component != "camera" {
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "not_a_camera"})
+		return
+	}
+	if device.Availability == "offline" {
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "offline"})
+		return
+	}
+	if device.LocationID == "" {
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "unknown_location"})
+		return
+	}
+	s.lastMu.Lock()
+	prev, ok := s.lastRequests[device.DeviceKey]
+	s.lastMu.Unlock()
+	now := time.Now()
+	if ok && now.Sub(prev) < onDemandMinInterval {
+		retry := int64((onDemandMinInterval - now.Sub(prev)).Seconds())
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "recently_requested", RetryAfterSeconds: retry})
+		return
+	}
+	topic := "ring/" + device.LocationID + "/camera/" + device.DeviceKey + "/take_snapshot/command"
+	if s.MQTTClient == nil || s.MQTTClient.Publish(topic, []byte("PRESS")) != nil {
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "publish_failed"})
+		return
+	}
+	s.lastMu.Lock()
+	s.lastRequests[device.DeviceKey] = now
+	s.lastMu.Unlock()
+	dev.RememberSnapshot(device.DeviceKey, ctx)
+	resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label})
 }
 
 func boolVal(b *bool) bool {
