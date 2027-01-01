@@ -98,6 +98,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	deviceConfig, err := dc.FetchInputDeviceConfig(deviceKey)
 	if err != nil || deviceConfig == nil {
 		slog.Warn("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+		sentry.CaptureMessage("Device has no input configuration")
 		return
 	}
 	if !e.Device.WouldTriggerOutput(deviceConfig) {
@@ -152,6 +153,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	linkedOutputs, err := dc.FetchLinkedOutputs(deviceKey)
 	if err != nil || linkedOutputs == nil || len(linkedOutputs) == 0 {
 		slog.Warn("No output links found for active device", "device_description", deviceDesc)
+		if err != nil { sentry.CaptureException(err) }
 		return
 	}
 	slog.Info("Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))
