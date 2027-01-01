@@ -87,3 +87,13 @@ var defaultRingDiscovery *RingDiscovery
 
 func SetDefaultRingDiscovery(r *RingDiscovery) { defaultRingDiscovery = r }
 func DefaultRingDiscovery() *RingDiscovery     { return defaultRingDiscovery }
+
+func (r *RingDiscovery) GetDiscoveryRequestedAt() *time.Time {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.discoveryRequestedAt.IsZero() {
+		return nil
+	}
+	t := r.discoveryRequestedAt
+	return &t
+}
