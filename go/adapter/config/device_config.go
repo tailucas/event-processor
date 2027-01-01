@@ -84,7 +84,9 @@ func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 }
 
 func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
-	if d.configCache == nil { return }
+	if d.configCache == nil {
+		return
+	}
 	for k := range d.configCache {
 		if len(k) >= len(deviceKey) && k[:len(deviceKey)] == deviceKey {
 			delete(d.configCache, k)

@@ -31,11 +31,12 @@ import (
 )
 
 var (
-	credsProvider *onepassword.Provider
-	pagerDuty     *pd.Client
-	pagerDutyKey  string
-	appName       string
-	deviceName    string
+	credsProvider     *onepassword.Provider
+	pagerDuty         *pd.Client
+	pagerDutyKey      string
+	appName           string
+	deviceName        string
+	featureFlagCache  = make(map[string]bool)
 )
 
 func main() {
@@ -204,6 +205,9 @@ func main() {
 }
 
 func isFeatureEnabled(name string) bool {
+	if cached, ok := featureFlagCache[name]; ok {
+		return cached
+	}
 	if credsProvider == nil {
 		return false
 	}
@@ -211,5 +215,7 @@ func isFeatureEnabled(name string) bool {
 	if err != nil {
 		return false
 	}
-	return val == "true" || val == "1"
+	res := val == "true" || val == "1"
+	featureFlagCache[name] = res
+	return res
 }
