@@ -132,12 +132,23 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 	if err != nil {
 		return err
 	}
-	resp, err := d.HTTPClient.Post("http://"+d.Host+":"+d.Port+"/api/device_info", "application/json", bytes.NewReader(b))
-	if err != nil {
-		return err
+	var lastErr error
+	for attempt := 1; attempt <= 2; attempt++ {
+		resp, err := d.HTTPClient.Post("http://"+d.Host+":"+d.Port+"/api/device_info", "application/json", bytes.NewReader(b))
+		if err != nil {
+			lastErr = err
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
+		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			lastErr = fmt.Errorf("http %d", resp.StatusCode)
+			time.Sleep(250 * time.Millisecond)
+			continue
+		}
+		return nil
 	}
-	defer resp.Body.Close()
-	return nil
+	return lastErr
 }
 
 func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig, error) {
