@@ -61,6 +61,11 @@ func main() {
 			// list vaults
 			if vaults, err := credsProvider.ListVaults(); err == nil {
 				log.Printf("1password vaults: %d", len(vaults))
+				if len(vaults) == 0 {
+					log.Fatalf("No credential vaults are available.")
+				}
+			} else {
+				log.Printf("1password list vaults: %v", err)
 			}
 		}
 	}
