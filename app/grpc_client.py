@@ -17,7 +17,7 @@ def channel():
 def fetch_ring_devices_grpc():
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
-        resp = stub.GetDevices(pb2.GetDevicesRequest())
+        resp = stub.GetDevices(pb2.GetDevicesRequest(), timeout=5)
         return [
             {
                 "deviceKey": d.device_key,
@@ -37,7 +37,7 @@ def request_snapshot_grpc(device_key=None, camera_keys=None):
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
         req = pb2.RequestSnapshotRequest(device_key=device_key or "", camera_keys=camera_keys or [])
-        resp = stub.RequestSnapshot(req)
+        resp = stub.RequestSnapshot(req, timeout=5)
         return {
             "requested": [{"device_key": r.device_key, "label": r.label} for r in resp.requested],
             "skipped": [{"device_key": s.device_key, "label": s.label, "reason": s.reason} for s in resp.skipped],
@@ -47,4 +47,4 @@ def request_snapshot_grpc(device_key=None, camera_keys=None):
 def invalidate_config_grpc(device_key):
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
-        return stub.InvalidateConfig(pb2.InvalidateConfigRequest(device_key=device_key))
+        return stub.InvalidateConfig(pb2.InvalidateConfigRequest(device_key=device_key), timeout=5)
