@@ -91,12 +91,6 @@ func main() {
 	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
 		_, _ = pagerDuty.Resolve(context.Background(), appName)
 	}
-	ev.ConfigurePagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
-	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
-	// Resolve PagerDuty at startup, mirroring Java EventProcessor.main
-	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
-		_, _ = pagerDuty.Resolve(context.Background(), appName)
-	}
 
 	devices := dev.NewDeviceState()
 	m := metrics.New(appName, deviceName)

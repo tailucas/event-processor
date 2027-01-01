@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"github.com/getsentry/sentry-go"
 	"log/slog"
 
@@ -41,13 +42,27 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig) 
 	go func() {
 		for d := range msgs {
 			var state dev.State
+			traceparent := ""
+			baggage := ""
+			if d.Headers != nil {
+				if v, ok := d.Headers["traceparent"]; ok {
+					traceparent = fmt.Sprint(v)
+				}
+				if v, ok := d.Headers["baggage"]; ok {
+					baggage = fmt.Sprint(v)
+				}
+			}
 			if err := msgpack.Unmarshal(d.Body, &state); err != nil {
 				slog.Error("rabbit unmarshal", "err", err)
 				sentry.CaptureException(err)
 				continue
 			}
-			traceparent := state.GetTraceparent()
-			baggage := state.GetBaggage()
+			if state.GetTraceparent() != "" {
+				traceparent = state.GetTraceparent()
+			}
+			if state.GetBaggage() != "" {
+				baggage = state.GetBaggage()
+			}
 			for _, device := range state.GetInputs() {
 				devCopy := device
 				e := &ev.Event{
