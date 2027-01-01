@@ -70,3 +70,14 @@ var Default *Metrics
 
 func SetDefault(m *Metrics) { Default = m }
 func GetInstance() *Metrics { return Default }
+
+func (m *Metrics) PostFD(open, max float64) {
+	if open >= 0 {
+		v := open
+		m.PostMetric("process_open_file_descriptors", &v, nil)
+	}
+	if max >= 0 {
+		v := max
+		m.PostMetric("process_max_file_descriptors", &v, nil)
+	}
+}

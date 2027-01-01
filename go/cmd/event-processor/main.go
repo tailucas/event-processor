@@ -194,6 +194,8 @@ func main() {
 		for {
 			time.Sleep(30 * time.Second)
 			entries, _ := os.ReadDir("/proc/self/fd")
+			open := float64(len(entries))
+			m.PostFD(open, -1)
 			log.Printf("open_fds=%d", len(entries))
 		}
 	}()
