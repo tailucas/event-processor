@@ -27,21 +27,31 @@ func TestDeviceStateJavaParity(t *testing.T) {
 	ds.RecordRing(contact)
 
 	devs := ds.GetDevices()
-	if len(devs) != 1 { t.Fatalf("len=%d", len(devs)) }
+	if len(devs) != 1 {
+		t.Fatalf("len=%d", len(devs))
+	}
 	s := devs[0]
 	if s.DeviceKey != "device-1" || s.Component != "alarm" || s.BatteryLevel == nil || *s.BatteryLevel != 80 || s.BatteryStatus != "full" || s.TamperStatus != "ok" || s.Availability != "online" {
 		t.Fatalf("snapshot=%+v", s)
 	}
-	if s.States["contact"] != "OFF" { t.Fatalf("states=%v", s.States) }
-	if s.LastSeen == "" { t.Fatal("lastSeen") }
+	if s.States["contact"] != "OFF" {
+		t.Fatalf("states=%v", s.States)
+	}
+	if s.LastSeen == "" {
+		t.Fatal("lastSeen")
+	}
 
 	// label fallback
 	ds2 := NewDeviceState()
 	r2 := &Ring{}
 	r2.SetMqttTopic("ring/location/alarm/device-2/status", "online")
 	ds2.RecordRing(r2)
-	if ds2.GetDevices()[0].Label != "device-2" { t.Fatalf("label=%s", ds2.GetDevices()[0].Label) }
-	if ds2.GetDevices()[0].Model != "" { t.Fatalf("model=%s", ds2.GetDevices()[0].Model) }
+	if ds2.GetDevices()[0].Label != "device-2" {
+		t.Fatalf("label=%s", ds2.GetDevices()[0].Label)
+	}
+	if ds2.GetDevices()[0].Model != "" {
+		t.Fatalf("model=%s", ds2.GetDevices()[0].Model)
+	}
 
 	// ordering
 	ds3 := NewDeviceState()
@@ -60,13 +70,17 @@ func TestDeviceStateJavaParity(t *testing.T) {
 	img := &Ring{}
 	img.SetMqttTopic("ring/location/camera/camera-1/snapshot/image", "xxxx")
 	ds4.RecordRing(img)
-	if len(ds4.GetDevices()[0].States) != 0 { t.Fatalf("states=%v", ds4.GetDevices()[0].States) }
+	if len(ds4.GetDevices()[0].States) != 0 {
+		t.Fatalf("states=%v", ds4.GetDevices()[0].States)
+	}
 
 	// no key ignored
 	ds5 := NewDeviceState()
 	ds5.RecordRing(nil)
 	ds5.RecordRing(&Ring{})
-	if ds5.Size() != 0 { t.Fatalf("size=%d", ds5.Size()) }
+	if ds5.Size() != 0 {
+		t.Fatalf("size=%d", ds5.Size())
+	}
 
 	// every domain
 	ds6 := NewDeviceState()
@@ -76,7 +90,9 @@ func TestDeviceStateJavaParity(t *testing.T) {
 	ch := &Ring{}
 	ch.SetMqttTopic("ring/location/chime/chime-1/status", "online")
 	ds6.RecordRing(ch)
-	if ds6.Size() != 2 { t.Fatalf("size=%d", ds6.Size()) }
+	if ds6.Size() != 2 {
+		t.Fatalf("size=%d", ds6.Size())
+	}
 }
 
 func intPtr(v int) *int { x := v; return &x }

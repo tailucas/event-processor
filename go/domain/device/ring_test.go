@@ -24,7 +24,7 @@ func TestRingDeviceStateRecord(t *testing.T) {
 	ds := NewDeviceState()
 	RingDeviceConfig = nil // no config server needed for basic record("127.0.0.1", "0")
 	RingDeviceState = ds
-	r := &Ring{BatteryLevel: intPtr(50), LastUpdate: "2026-01-01T00:00:00Z"}
+	r := &Ring{BatteryLevel: intPtrRing(50), LastUpdate: "2026-01-01T00:00:00Z"}
 	r.SetMqttTopic("ring/loc-1/camera/dev-1/status")
 	r.State = "online"
 	r.ReportEvent()
@@ -37,4 +37,4 @@ func TestRingDeviceStateRecord(t *testing.T) {
 	}
 }
 
-func intPtr(v int) *int { return &v }
+func intPtrRing(v int) *int { x := v; return &x }

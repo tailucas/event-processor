@@ -368,10 +368,10 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 		discoveredModel = strings.TrimSpace(hc.Device.Mf + " " + hc.Device.Mdl)
 	}
 	snap := DeviceSnapshot{
-		DeviceKey:        r.DeviceId,
-		Component:        r.ComponentName,
-		LocationID:       r.ComponentId,
-		Label:            discoveredLabel,
+		DeviceKey:  r.DeviceId,
+		Component:  r.ComponentName,
+		LocationID: r.ComponentId,
+		Label:      discoveredLabel,
 		// fallback applied below
 		Model:            discoveredModel,
 		Availability:     "",
@@ -412,7 +412,9 @@ func (ds *DeviceState) RecordRing(r *Ring) {
 	if r.FirmwareStatus != "" {
 		snap.FirmwareStatus = r.FirmwareStatus
 	}
-	if snap.Label == "" { snap.Label = r.DeviceId }
+	if snap.Label == "" {
+		snap.Label = r.DeviceId
+	}
 	ds.MergeSnapshot(snap)
 }
 
