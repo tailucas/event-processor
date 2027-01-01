@@ -77,6 +77,9 @@ $(JAVA_JAR): pom.xml $(JAVA_SOURCES)
 
 java: $(JAVA_JAR) ## Build Java artifacts in preparation for container build
 
+go: ## Build Go artifacts in preparation for container build
+	cd go && go build ./... && go test ./...
+
 test: ## Run Java unit tests and SpotBugs static analysis
 	mvn test
 	mvn compile spotbugs:check
