@@ -84,15 +84,22 @@ func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 }
 
 func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
-	if d.configCache == nil {
-		return
-	}
-	for k := range d.configCache {
+	if d.configCache == nil { return }
+	keysToRemove := make([]string, 0)
+	for k, v := range d.configCache {
 		if len(k) >= len(deviceKey) && k[:len(deviceKey)] == deviceKey {
-			delete(d.configCache, k)
+			keysToRemove = append(keysToRemove, k)
+			continue
+		}
+		if b, ok := v.data.([]byte); ok && containsBytes(b, []byte(deviceKey)) {
+			keysToRemove = append(keysToRemove, k)
 		}
 	}
+	for _, k := range keysToRemove {
+		delete(d.configCache, k)
+	}
 }
+
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 	body, status, err := d.cachedGet(path, deviceKey)
@@ -103,7 +110,7 @@ func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 		return nil
 	}
 	if len(body) == 0 {
-		return nil
+		return fmt.Errorf("empty response body")
 	}
 	return json.Unmarshal(body, v)
 }
@@ -162,6 +169,9 @@ func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig,
 	if err := d.get("/api/output_link", deviceKey, &out); err != nil {
 		return nil, err
 	}
+	if len(out) == 0 {
+		return nil, nil
+	}
 	return out, nil
 }
 
@@ -174,4 +184,25 @@ func (d *DeviceConfig) FetchMeterConfig(deviceKey string) (*cfg.MeterConfig, err
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
 	}
 	return &out[0], nil
+}
+
+func (d *DeviceConfig) Close() {}
+
+func containsBytes(haystack, needle []byte) bool {
+	if len(needle) == 0 {
+		return true
+	}
+	for i := 0; i+len(needle) <= len(haystack); i++ {
+		match := true
+		for j := range needle {
+			if haystack[i+j] != needle[j] {
+				match = false
+				break
+			}
+		}
+		if match {
+			return true
+		}
+	}
+	return false
 }
