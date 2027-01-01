@@ -43,6 +43,13 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 	}
 	go func() {
 		for d := range msgs {
+			defer func() {
+				if r := recover(); r != nil {
+					if m != nil { m.PostMetric("error", nil, map[string]string{"class": "RabbitMq", "exception": fmt.Sprint(r)}) }
+					sentry.CaptureException(fmt.Errorf("panic: %v", r))
+					slog.Error("RabbitMQ consumer panic", "err", r)
+				}
+			}()
 			if m != nil {
 				m.PostMetric("message", nil, map[string]string{"type": "rabbitmq"})
 			}
@@ -68,7 +75,12 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig, 
 			if state.GetBaggage() != "" {
 				baggage = state.GetBaggage()
 			}
-			for _, device := range state.GetInputs() {
+			inputs := state.GetInputs()
+			if inputs == nil {
+				slog.Warn("No inputs provided in device update", "source", d.RoutingKey)
+				continue
+			}
+			for _, device := range inputs {
 				devCopy := device
 				e := &ev.Event{
 					Conn: conn,
