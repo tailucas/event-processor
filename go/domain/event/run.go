@@ -20,12 +20,27 @@ import (
 )
 
 var (
-	triggerLatchHistory  = dev.NewTriggerHistory()
-	triggerMultiHistory  = dev.NewTriggerHistory()
-	triggerOutputHistory = dev.NewTriggerHistory()
-	recentEscalations    = make(map[string]string)
-	recentEscalationsMu  sync.Mutex
+	triggerLatchHistory     = dev.NewTriggerHistory()
+	triggerMultiHistory     = dev.NewTriggerHistory()
+	triggerOutputHistory    = dev.NewTriggerHistory()
+	recentEscalations       = make(map[string]string)
+	recentEscalationsMu     sync.Mutex
+	unconfiguredDeviceKeys  = make(map[string]bool)
+	unconfiguredMu          sync.Mutex
 )
+
+// ClearEventState resets process-global event state (tests).
+func ClearEventState() {
+	triggerLatchHistory = dev.NewTriggerHistory()
+	triggerMultiHistory = dev.NewTriggerHistory()
+	triggerOutputHistory = dev.NewTriggerHistory()
+	unconfiguredMu.Lock()
+	unconfiguredDeviceKeys = make(map[string]bool)
+	unconfiguredMu.Unlock()
+	recentEscalationsMu.Lock()
+	recentEscalations = make(map[string]string)
+	recentEscalationsMu.Unlock()
+}
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if m := metrics.Default; m != nil {
@@ -97,7 +112,15 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	deviceConfig, err := dc.FetchInputDeviceConfig(deviceKey)
 	if err != nil || deviceConfig == nil {
-		slog.Warn("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+		unconfiguredMu.Lock()
+		first := !unconfiguredDeviceKeys[deviceKey]
+		unconfiguredDeviceKeys[deviceKey] = true
+		unconfiguredMu.Unlock()
+		if first {
+			slog.Warn("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+		} else {
+			slog.Debug("Device has no input configuration", "device_description", deviceDesc, "device_key", deviceKey, "source", e.Source)
+		}
 		sentry.CaptureMessage("Device has no input configuration")
 		return
 	}
@@ -161,9 +184,16 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	slog.Info("Device is linked to outputs", "device_description", deviceDesc, "output_count", len(linkedOutputs))
 
 	// publish to each output
-	if e.Conn != nil {
-		ch, err := e.Conn.Channel()
-		if err == nil {
+	if e.ChannelFactory != nil || e.Conn != nil {
+		var ch TriggerPublisher
+		var err error
+		if e.ChannelFactory != nil {
+			ch, err = e.ChannelFactory()
+		} else if e.Conn != nil {
+			c, e2 := e.Conn.Channel()
+			ch, err = c, e2
+		}
+		if err == nil && ch != nil {
 			defer ch.Close()
 			_ = ch.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil)
 			unixTime := time.Now().Unix()

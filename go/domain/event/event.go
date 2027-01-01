@@ -109,7 +109,8 @@ func (s mapSetter) Keys() []string {
 
 // Event represents a queued event.
 type Event struct {
-	Conn         *amqp.Connection
+	Conn           *amqp.Connection
+	ChannelFactory func() (TriggerPublisher, error)
 	Source       string
 	Device       device.Generic
 	DeviceUpdate string

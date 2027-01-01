@@ -76,7 +76,10 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			}
 			ring.ReportEvent()
 			e := &ev.Event{
-				Conn:        rabbitConn,
+				Conn:           rabbitConn,
+				ChannelFactory: func() (ev.TriggerPublisher, error) {
+					return rabbitConn.Channel()
+				},
 				Source:      topic,
 				Device:      &ring,
 				Traceparent: traceparent,
@@ -125,7 +128,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 						continue
 					}
 					sensor.UpdateFrom(&common)
-					evEvent := &ev.Event{Conn: rabbitConn, Source: topic, Device: &sensor, Traceparent: traceparent, Baggage: baggage}
+					evEvent := &ev.Event{Conn: rabbitConn, ChannelFactory: func() (ev.TriggerPublisher, error) { return rabbitConn.Channel() }, Source: topic, Device: &sensor, Traceparent: traceparent, Baggage: baggage}
 					evEvent.Run(dc)
 				}
 				return
@@ -137,7 +140,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 					return
 				}
 				meter.Location = location
-				evEvent := &ev.Event{Conn: rabbitConn, Source: topic, Device: &meter, Traceparent: traceparent, Baggage: baggage}
+				evEvent := &ev.Event{Conn: rabbitConn, ChannelFactory: func() (ev.TriggerPublisher, error) { return rabbitConn.Channel() }, Source: topic, Device: &meter, Traceparent: traceparent, Baggage: baggage}
 				evEvent.Run(dc)
 				return
 			}
