@@ -27,6 +27,9 @@ func Init(ctx context.Context, serviceName string) (func(context.Context) error,
 		name = v
 	}
 	attrs := []attribute.KeyValue{semconv.ServiceName(name)}
+	if v := os.Getenv("DEVICE_NAME"); v != "" {
+		attrs = append(attrs, attribute.String("service.instance.id", v))
+	}
 	if v := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"); v != "" {
 		for _, pair := range strings.Split(v, ",") {
 			parts := strings.SplitN(pair, "=", 2)

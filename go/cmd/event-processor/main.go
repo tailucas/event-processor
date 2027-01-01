@@ -61,7 +61,6 @@ func main() {
 		} else {
 			vault := os.Getenv("OP_VAULT")
 			credsProvider = onepassword.NewProvider(client, vault)
-			// list vaults
 			if vaults, err := credsProvider.ListVaults(); err == nil {
 				log.Printf("1password vaults: %d", len(vaults))
 				if len(vaults) == 0 {
@@ -97,11 +96,18 @@ func main() {
 	metrics.SetDefault(m)
 	m.PostMetric("startup", nil, nil)
 
+	// Health probes stay available from the earliest point, including while
+	// Ring discovery is awaited below.
+	startHTTPHealthServer()
+
 	rabbitHost := os.Getenv("RABBITMQ_SERVER_ADDRESS")
 	if rabbitHost == "" {
 		rabbitHost = "localhost"
 	}
-	rabbitConn, _ := rabbitmq.Dial(rabbitmq.URL(rabbitHost))
+	rabbitConn, err := rabbitmq.Dial(rabbitmq.URL(rabbitHost))
+	if err != nil {
+		log.Printf("rabbitmq dial: %v", err)
+	}
 	var amqpConn *amqp.Connection
 	if rabbitConn != nil {
 		amqpConn = rabbitConn.Conn()
@@ -113,6 +119,8 @@ func main() {
 	if os.Getenv("CONFIG_HOST_PORT") == "" {
 		dc.Port = "8085"
 	}
+	dev.RingDeviceConfig = dc
+	dev.RingDeviceState = devices
 	ev.SetDeviceConfig(dc)
 	exchangeName := envOr("MESSAGE_EVENT_EXCHANGE_NAME", "home_automation")
 	expiration := envOr("MESSAGE_CONTROL_EXPIRY_MS", "60000")
@@ -143,10 +151,15 @@ func main() {
 	if mqttHost == "" {
 		mqttHost = "localhost"
 	}
-	mqttClient, _ := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
+	mqttClient, mqttErr := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
+	if mqttErr != nil {
+		log.Printf("mqtt connect: %v", mqttErr)
+	}
 	rd := dev.NewRingDiscovery()
 	if mqttClient != nil {
-		_ = mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd, devices))
+		if err := mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd, devices)); err != nil {
+			log.Printf("mqtt subscribe: %v", err)
+		}
 		if isFeatureEnabled("send-home-assistant-discovery") {
 			_ = mqttClient.Publish("homeassistant/status", []byte("online"))
 		}
@@ -174,6 +187,8 @@ func main() {
 		}
 	}()
 
+	startRabbitConsumer(amqpConn, dc, m)
+
 	// Ring discovery
 	ringTimeoutSec := 120
 	if v := os.Getenv("RING_DISCOVERY_TIMEOUT_SECONDS"); v != "" {
@@ -182,7 +197,6 @@ func main() {
 		}
 	}
 	ringRequired := os.Getenv("RING_DISCOVERY_REQUIRED") == "true"
-	// await
 	if ringTimeoutSec > 0 {
 		ok := processor.AwaitRingDeviceInformation(rd, ringTimeoutSec)
 		if !ok {
@@ -201,7 +215,6 @@ func main() {
 		}
 	}
 
-	startRabbitConsumer(amqpConn, dc, m)
 	go func() {
 		for {
 			time.Sleep(30 * time.Second)
@@ -216,7 +229,6 @@ func main() {
 			log.Printf("open_fds=%d", len(entries))
 		}
 	}()
-	startHTTPHealthServer()
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)

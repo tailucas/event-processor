@@ -64,6 +64,9 @@ func (d *DeviceConfig) FetchOutputDeviceConfig(deviceKey string) (*cfg.OutputCon
 	if err := d.get("/api/output_config", deviceKey, &out); err != nil {
 		return nil, err
 	}
+	if len(out) == 0 {
+		return nil, nil
+	}
 	if len(out) != 1 {
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
 	}
@@ -158,11 +161,6 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 			continue
 		}
 		resp.Body.Close()
-		if resp.StatusCode/100 != 2 {
-			lastErr = fmt.Errorf("http %d", resp.StatusCode)
-			time.Sleep(250 * time.Millisecond)
-			continue
-		}
 		return nil
 	}
 	return lastErr
@@ -183,6 +181,9 @@ func (d *DeviceConfig) FetchMeterConfig(deviceKey string) (*cfg.MeterConfig, err
 	var out []cfg.MeterConfig
 	if err := d.get("/api/meter_config", deviceKey, &out); err != nil {
 		return nil, err
+	}
+	if len(out) == 0 {
+		return nil, nil
 	}
 	if len(out) != 1 {
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)

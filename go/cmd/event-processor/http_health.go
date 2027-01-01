@@ -8,13 +8,9 @@ import (
 	"strconv"
 )
 
-func startHTTPHealthServer() {
-	port := 8085
-	if v := os.Getenv("HTTP_PORT"); v != "" {
-		if n, err := strconv.Atoi(v); err == nil {
-			port = n
-		}
-	}
+// newHTTPHealthMux builds the HTTP surface served on the legacy Java port.
+// It keeps the health probes available when the Go processor replaces Java.
+func newHTTPHealthMux() *http.ServeMux {
 	mux := http.NewServeMux()
 	handler := func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
@@ -38,6 +34,17 @@ func startHTTPHealthServer() {
 	mux.HandleFunc("/livez", handler)
 	mux.HandleFunc("/readyz", handler)
 	mux.HandleFunc("/actuator/health", handler)
+	return mux
+}
+
+func startHTTPHealthServer() {
+	port := 8085
+	if v := os.Getenv("HTTP_PORT"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			port = n
+		}
+	}
+	mux := newHTTPHealthMux()
 	go func() {
 		addr := ":" + strconv.Itoa(port)
 		slog.Info("HTTP health server listening", "addr", addr)
