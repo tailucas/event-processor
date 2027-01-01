@@ -1,0 +1,61 @@
+syntax = "proto3";
+
+package eventprocessor;
+
+option go_package = "github.com/tailucas/event-processor/internal/grpc/gen;gen";
+
+// EventProcessor is the gRPC interface between the Python side-car and the Go application.
+service EventProcessor {
+  // Health/readiness
+  rpc Ping(PingRequest) returns (PingResponse);
+  // Device state
+  rpc GetDevices(GetDevicesRequest) returns (GetDevicesResponse);
+  rpc RecordDeviceState(RecordDeviceStateRequest) returns (RecordDeviceStateResponse);
+  // Configuration cache invalidation
+  rpc InvalidateConfig(InvalidateConfigRequest) returns (InvalidateConfigResponse);
+  // Snapshot requests
+  rpc RequestSnapshot(RequestSnapshotRequest) returns (RequestSnapshotResponse);
+}
+
+message PingRequest {}
+message PingResponse { string status = 1; }
+
+message DeviceSnapshot {
+  string device_key = 1;
+  string component = 2;
+  string location_id = 3;
+  string label = 4;
+  string model = 5;
+  string availability = 6;
+  int32 battery_level = 7;
+  int32 battery_life = 8;
+  string battery_status = 9;
+  int32 wireless_signal = 10;
+  string wireless_network = 11;
+  string tamper_status = 12;
+  string comm_status = 13;
+  string link_quality = 14;
+  string firmware_status = 15;
+  string device_reported_at = 16;
+  string last_seen = 17;
+  map<string,string> states = 18;
+}
+
+message GetDevicesRequest {}
+message GetDevicesResponse { repeated DeviceSnapshot devices = 1; }
+
+message RecordDeviceStateRequest { DeviceSnapshot device = 1; }
+message RecordDeviceStateResponse { bool ok = 1; }
+
+message InvalidateConfigRequest { string device_key = 1; }
+message InvalidateConfigResponse { string device_key = 1; }
+
+message RequestSnapshotRequest {
+  string device_key = 1;
+  repeated string camera_keys = 2;
+}
+message SnapshotEntry { string device_key = 1; string label = 2; string reason = 3; int64 retry_after_seconds = 4; }
+message RequestSnapshotResponse {
+  repeated SnapshotEntry requested = 1;
+  repeated SnapshotEntry skipped = 2;
+}
