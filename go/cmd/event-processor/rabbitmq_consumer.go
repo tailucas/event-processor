@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/getsentry/sentry-go"
 	"log/slog"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -42,6 +43,7 @@ func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig) 
 			var state dev.State
 			if err := msgpack.Unmarshal(d.Body, &state); err != nil {
 				slog.Error("rabbit unmarshal", "err", err)
+				sentry.CaptureException(err)
 				continue
 			}
 			traceparent := state.GetTraceparent()

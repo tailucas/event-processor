@@ -190,6 +190,13 @@ func main() {
 	}
 
 	startRabbitConsumer(amqpConn, dc)
+	go func() {
+		for {
+			time.Sleep(30 * time.Second)
+			entries, _ := os.ReadDir("/proc/self/fd")
+			log.Printf("open_fds=%d", len(entries))
+		}
+	}()
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
 	select {}
 }

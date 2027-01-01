@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/getsentry/sentry-go"
 	"encoding/json"
 	"log/slog"
 
@@ -43,6 +44,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			if payload[0] == '{' {
 				if err := json.Unmarshal(payload, &d); err != nil {
 					slog.Warn("JSON issue", "topic", topic, "err", err)
+					sentry.CaptureException(err)
 					return
 				}
 			}
