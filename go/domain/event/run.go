@@ -2,23 +2,35 @@ package event
 
 import (
 	"context"
-	"sync"
-
-	"github.com/getsentry/sentry-go"
-
 	"fmt"
 	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
-	"github.com/vmihailenco/msgpack/v5"
+	"github.com/getsentry/sentry-go"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
 
 	amqp "github.com/rabbitmq/amqp091-go"
+	"github.com/vmihailenco/msgpack/v5"
 
-	configadapter "github.com/tailucas/event-processor/adapter/config"
+	"github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
 	dev "github.com/tailucas/event-processor/domain/device"
-)
+ )
+
+type textMapCarrier map[string]string
+
+func (c textMapCarrier) Get(key string) string { return c[key] }
+func (c textMapCarrier) Set(key, value string) { c[key] = value }
+func (c textMapCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c { keys = append(keys, k) }
+	return keys
+}
 
 var (
 	triggerLatchHistory    = dev.NewTriggerHistory()
@@ -110,6 +122,41 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		}
 	}
 
+	// Phase 3 span for non-heartbeat events.
+	var runSpan trace.Span
+	if !(e.Device != nil && (e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat."))) {
+		ctx := context.Background()
+		if e.Traceparent != "" {
+			carrier := map[string]string{"traceparent": e.Traceparent}
+			if e.Baggage != "" {
+				carrier["baggage"] = e.Baggage
+			}
+			ctx = otel.GetTextMapPropagator().Extract(ctx, textMapCarrier(carrier))
+		}
+		var spanCtx context.Context
+		spanCtx, runSpan = otel.Tracer("event-processor").Start(ctx, "event.run", trace.WithSpanKind(trace.SpanKindConsumer))
+		_ = spanCtx
+		if runSpan != nil {
+			runSpan.SetAttributes(attribute.String("source", e.Source))
+			if e.Device != nil {
+				runSpan.SetAttributes(attribute.String("device_key", e.Device.GetDeviceKey()))
+				runSpan.SetAttributes(attribute.String("device_type", e.Device.GetDeviceType()))
+				runSpan.SetAttributes(attribute.String("device_label", deviceDesc))
+			}
+			if e.Device != nil && carriesPictureSource(e.Source) {
+				if requested := dev.PollSnapshot(e.Device.GetDeviceKey()); requested != nil {
+					if sc := trace.SpanContextFromContext(requested); sc.IsValid() {
+						runSpan.AddLink(trace.Link{SpanContext: sc})
+					}
+				}
+			}
+		}
+	}
+	defer func() {
+		if runSpan != nil {
+			runSpan.End()
+		}
+	}()
 	if dc == nil {
 		slog.Error("Cannot obtain device config provider")
 		return
@@ -304,4 +351,8 @@ func toLower(s string) string {
 		}
 	}
 	return string(b)
+}
+
+func carriesPictureSource(source string) bool {
+	return source != "" && (strings.HasSuffix(source, "/snapshot/image") || strings.HasSuffix(source, ".snapshot-processor.image"))
 }

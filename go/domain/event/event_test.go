@@ -1,6 +1,7 @@
 package event
 
 import (
+	"time"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -123,3 +124,7 @@ func testConfig(ts *httptest.Server) *configadapter.DeviceConfig {
 	dc.HTTPClient = ts.Client()
 	return dc
 }
+
+func (f *fakeGeneric) GetConfig() interface{} { return nil }
+func (f *fakeGeneric) LastTriggered() time.Time { return time.Time{} }
+func (f *fakeGeneric) TriggerGroup() []*dev.Device { return nil }
