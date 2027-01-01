@@ -1,0 +1,62 @@
+package main
+
+import (
+	"log/slog"
+
+	amqp "github.com/rabbitmq/amqp091-go"
+
+	configadapter "github.com/tailucas/event-processor/adapter/config"
+	ev "github.com/tailucas/event-processor/domain/event"
+	dev "github.com/tailucas/event-processor/domain/device"
+	"github.com/vmihailenco/msgpack/v5"
+)
+
+func startRabbitConsumer(conn *amqp.Connection, dc *configadapter.DeviceConfig) {
+	if conn == nil {
+		return
+	}
+	ch, err := conn.Channel()
+	if err != nil {
+		slog.Error("rabbit channel", "err", err)
+		return
+	}
+	exchangeName := "home_automation"
+	if err := ch.ExchangeDeclare(exchangeName, "topic", true, false, false, false, nil); err != nil {
+		slog.Warn("exchange declare", "err", err)
+	}
+	q, err := ch.QueueDeclare("", false, true, true, false, nil)
+	if err != nil {
+		slog.Error("queue declare", "err", err)
+		return
+	}
+	if err := ch.QueueBind(q.Name, "#", exchangeName, false, nil); err != nil {
+		slog.Warn("queue bind", "err", err)
+	}
+	msgs, err := ch.Consume(q.Name, "", true, false, false, false, nil)
+	if err != nil {
+		slog.Error("consume", "err", err)
+		return
+	}
+	go func() {
+		for d := range msgs {
+			var state dev.State
+			if err := msgpack.Unmarshal(d.Body, &state); err != nil {
+				slog.Error("rabbit unmarshal", "err", err)
+				continue
+			}
+			traceparent := state.GetTraceparent()
+			baggage := state.GetBaggage()
+			for _, device := range state.GetInputs() {
+				devCopy := device
+				e := &ev.Event{
+					Conn:        conn,
+					Source:      d.RoutingKey,
+					Device:      &devCopy,
+					Traceparent: traceparent,
+					Baggage:     baggage,
+				}
+				e.Run(dc)
+			}
+		}
+	}()
+}

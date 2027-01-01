@@ -184,6 +184,7 @@ func main() {
 		}
 	}
 
+	startRabbitConsumer(amqpConn, dc)
 	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
 	select {}
 }

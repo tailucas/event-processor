@@ -19,28 +19,28 @@ const (
 )
 
 type Device struct {
-	DeviceID       string   `json:"device_id"`
-	DeviceKey      string   `json:"device_key"`
-	DeviceLabel    string   `json:"device_label"`
-	DeviceType     string   `json:"device_type"`
-	EventDetail    string   `json:"event_detail"`
-	MessageType    string   `json:"message_type"`
-	State          string   `json:"state"`
-	GroupName      string   `json:"group_name"`
-	Location       string   `json:"location"`
-	Image          []byte   `json:"image"`
-	ImageTimestamp string   `json:"image_timestamp"`
-	InputLocation  string   `json:"input_location"`
-	Name           string   `json:"name"`
-	SampleValue    *float64 `json:"sample_value"`
-	StorageURL     string   `json:"storage_url"`
-	StoragePath    string   `json:"storage_path"`
-	Type           string   `json:"type"`
-	Timestamp      *int64   `json:"timestamp"`
-	Uptime         *int     `json:"uptime"`
+	DeviceID       string   `json:"device_id" msgpack:"device_id"`
+	DeviceKey      string   `json:"device_key" msgpack:"device_key"`
+	DeviceLabel    string   `json:"device_label" msgpack:"device_label"`
+	DeviceType     string   `json:"device_type" msgpack:"device_type"`
+	EventDetail    string   `json:"event_detail" msgpack:"event_detail"`
+	MessageType    string   `json:"message_type" msgpack:"message_type"`
+	State          string   `json:"state" msgpack:"state"`
+	GroupName      string   `json:"group_name" msgpack:"group_name"`
+	Location       string   `json:"location" msgpack:"location"`
+	Image          []byte   `json:"image" msgpack:"image"`
+	ImageTimestamp string   `json:"image_timestamp" msgpack:"image_timestamp"`
+	InputLocation  string   `json:"input_location" msgpack:"input_location"`
+	Name           string   `json:"name" msgpack:"name"`
+	SampleValue    *float64 `json:"sample_value" msgpack:"sample_value"`
+	StorageURL     string   `json:"storage_url" msgpack:"storage_url"`
+	StoragePath    string   `json:"storage_path" msgpack:"storage_path"`
+	Type           string   `json:"type" msgpack:"type"`
+	Timestamp      *int64   `json:"timestamp" msgpack:"timestamp"`
+	Uptime         *int     `json:"uptime" msgpack:"uptime"`
 	// runtime
-	Config                  interface{} `json:"-"`
-	TriggerStateDescription string      `json:"-"`
+	Config                  interface{} `json:"-" msgpack:"-"`
+	TriggerStateDescription string      `json:"-" msgpack:"-"`
 }
 
 func (d *Device) GetDeviceKey() string {
