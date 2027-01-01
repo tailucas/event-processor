@@ -119,6 +119,9 @@ func main() {
 		dc.Port = "8085"
 	}
 	ev.SetDeviceConfig(dc)
+	exchangeName := envOr("MESSAGE_EVENT_EXCHANGE_NAME", "home_automation")
+	expiration := envOr("MESSAGE_CONTROL_EXPIRY_MS", "60000")
+	ev.Configure(exchangeName, expiration)
 
 	// wait for Python config server
 	configHost := dc.Host
