@@ -81,8 +81,8 @@ func TestDeviceConfigParity(t *testing.T) {
 	dc4 := New("127.0.0.1", ts4.URL[len("http://127.0.0.1:"):])
 	dc4.HTTPClient = ts4.Client()
 	cfg4, err := dc4.FetchInputDeviceConfig("K1")
-	if err != nil || cfg4 != nil {
-		t.Fatalf("err=%v cfg=%v", err, cfg4)
+	if err == nil || cfg4 != nil {
+		t.Fatalf("expected http error, got err=%v cfg=%v", err, cfg4)
 	}
 	// any successful status accepted? test 201
 	ts5 := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -100,5 +100,57 @@ func TestDeviceConfigParity(t *testing.T) {
 	links, err := dc.FetchLinkedOutputs("Kitchen Smoke")
 	if err != nil || len(links) != 1 || links[0].DeviceKey != "out-1" {
 		t.Fatalf("links=%v err=%v", links, err)
+	}
+}
+
+func TestDeviceConfigCacheInvalidationIsKeyScoped(t *testing.T) {
+	requests := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests++
+		key := r.URL.Query().Get("device_key")
+		switch r.URL.Path {
+		case "/api/input_config":
+			json.NewEncoder(w).Encode([]map[string]interface{}{{"device_key": key}})
+		case "/api/output_link":
+			json.NewEncoder(w).Encode([]map[string]interface{}{{"device_key": "out-1", "device_type": "siren", "device_enabled": true}})
+		default:
+			w.WriteHeader(404)
+		}
+	}))
+	defer ts.Close()
+	dc := New("127.0.0.1", ts.URL[len("http://127.0.0.1:"):])
+	dc.HTTPClient = ts.Client()
+	if _, err := dc.FetchInputDeviceConfig("K1"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := dc.FetchInputDeviceConfig("K10"); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 {
+		t.Fatalf("requests=%d", requests)
+	}
+	// Invalidating K1 must not evict K10.
+	dc.InvalidateConfiguration("K1")
+	if _, err := dc.FetchInputDeviceConfig("K10"); err != nil {
+		t.Fatal(err)
+	}
+	if requests != 2 {
+		t.Fatalf("K10 should have been served from cache, requests=%d", requests)
+	}
+	// Invalidate an output device: the input's cached output link must be dropped.
+	links, err := dc.FetchLinkedOutputs("K1")
+	if err != nil || len(links) != 1 {
+		t.Fatalf("links=%v err=%v", links, err)
+	}
+	if _, err := dc.FetchLinkedOutputs("K1"); err != nil {
+		t.Fatal(err)
+	}
+	before := requests
+	dc.InvalidateConfiguration("out-1")
+	if _, err := dc.FetchLinkedOutputs("K1"); err != nil {
+		t.Fatal(err)
+	}
+	if requests != before+1 {
+		t.Fatalf("expected nested output_link refetch, requests before=%d after=%d", before, requests)
 	}
 }

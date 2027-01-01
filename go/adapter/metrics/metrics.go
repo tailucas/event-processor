@@ -1,7 +1,11 @@
 package metrics
 
 import (
+	"errors"
 	"fmt"
+	"log/slog"
+	"sort"
+	"strings"
 	"sync"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -14,6 +18,7 @@ type Metrics struct {
 	deviceName string
 	counters   map[string]*prometheus.CounterVec
 	gauges     map[string]*prometheus.GaugeVec
+	schemas    map[string]string
 	registry   *prometheus.Registry
 }
 
@@ -26,74 +31,74 @@ func New(appName, deviceName string) *Metrics {
 		deviceName: deviceName,
 		counters:   make(map[string]*prometheus.CounterVec),
 		gauges:     make(map[string]*prometheus.GaugeVec),
+		schemas:    make(map[string]string),
 		registry:   reg,
 	}
 }
 
 func (m *Metrics) Registry() *prometheus.Registry { return m.registry }
 
-func (m *Metrics) tags(tags map[string]string) prometheus.Labels {
-	l := prometheus.Labels{"application": sanitizeLabel(m.appName), "device": sanitizeLabel(m.deviceName)}
-	for k, v := range tags {
-		l[sanitizeLabel(k)] = sanitizeLabel(v)
+func (m *Metrics) getNormalizedMetricTags(tags map[string]string) (map[string]string, error) {
+	metricTags := map[string]string{"application": m.appName, "device": m.deviceName}
+	for key, value := range metricTags {
+		if value == "" {
+			return nil, fmt.Errorf("empty label %s", key)
+		}
 	}
-	return l
+	for key, value := range tags {
+		if key == "" || value == "" {
+			return nil, fmt.Errorf("empty label key or value for %q", key)
+		}
+		metricTags[key] = value
+	}
+	return metricTags, nil
 }
 
-func (m *Metrics) PostMetric(name string, value *float64, tags map[string]string) (result map[string]string) {
+func (m *Metrics) PostMetric(name string, value *float64, tags map[string]string) map[string]string {
 	if name == "" {
 		panic("no metric name specified")
 	}
-	defer func() {
-		if r := recover(); r != nil {
-			result = map[string]string{}
-		}
-	}()
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	safeName := name
 	metricTags, err := m.getNormalizedMetricTags(tags)
 	if err != nil {
+		slog.Error("Cannot create metric object", "metric_name", name, "err", err)
 		return map[string]string{}
 	}
+	schema := strings.Join(labelNames(metricTags), ",")
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if existing, ok := m.schemas[name]; ok && existing != schema {
+		slog.Error("Metric label schema changed", "metric_name", name, "existing", existing, "new", schema)
+		return map[string]string{}
+	}
+	m.schemas[name] = schema
 	if value == nil {
-		c, ok := m.counters[safeName]
+		c, ok := m.counters[name]
 		if !ok {
-			c = prometheus.NewCounterVec(prometheus.CounterOpts{Name: safeName}, labelNames(metricTags))
-			m.registry.MustRegister(c)
-			m.counters[safeName] = c
+			c = prometheus.NewCounterVec(prometheus.CounterOpts{Name: name}, labelNames(metricTags))
+			if err := m.registry.Register(c); err != nil {
+				slog.Error("Cannot register counter", "metric_name", name, "err", err)
+				return map[string]string{}
+			}
+			m.counters[name] = c
 		}
 		c.With(m.toLabels(metricTags)).Inc()
 	} else {
-		g, ok := m.gauges[safeName]
+		g, ok := m.gauges[name]
 		if !ok {
-			g = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: safeName}, labelNames(metricTags))
-			m.registry.MustRegister(g)
-			m.gauges[safeName] = g
+			g = prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: name}, labelNames(metricTags))
+			if err := m.registry.Register(g); err != nil {
+				slog.Error("Cannot register gauge", "metric_name", name, "err", err)
+				return map[string]string{}
+			}
+			m.gauges[name] = g
 		}
 		g.With(m.toLabels(metricTags)).Set(*value)
 	}
 	return metricTags
 }
 
-func (m *Metrics) getNormalizedMetricTags(tags map[string]string) (map[string]string, error) {
-	metricTags := map[string]string{"application": sanitizeLabel(m.appName), "device": sanitizeLabel(m.deviceName)}
-	if tags != nil {
-		for k, v := range tags {
-			metricTags[k] = sanitizeLabel(v)
-		}
-	}
-	// validate non-empty
-	for _, v := range metricTags {
-		if v == "" {
-			return nil, fmt.Errorf("empty label")
-		}
-	}
-	return metricTags, nil
-}
-
 func (m *Metrics) toLabels(tags map[string]string) prometheus.Labels {
-	l := prometheus.Labels{}
+	l := make(prometheus.Labels, len(tags))
 	for k, v := range tags {
 		l[k] = v
 	}
@@ -105,15 +110,31 @@ func labelNames(tags map[string]string) []string {
 	for k := range tags {
 		names = append(names, k)
 	}
+	sort.Strings(names)
 	return names
 }
 
-var Default *Metrics
+var (
+	defaultMu sync.RWMutex
+	Default   *Metrics
+)
 
-func SetDefault(m *Metrics) { Default = m }
-func GetInstance() *Metrics { return Default }
+func SetDefault(m *Metrics) {
+	defaultMu.Lock()
+	defer defaultMu.Unlock()
+	Default = m
+}
+
+func GetInstance() *Metrics {
+	defaultMu.RLock()
+	defer defaultMu.RUnlock()
+	return Default
+}
 
 func (m *Metrics) PostFD(open, max float64) {
+	if m == nil {
+		return
+	}
 	if open >= 0 {
 		v := open
 		m.PostMetric("process_open_file_descriptors", &v, nil)
@@ -124,9 +145,4 @@ func (m *Metrics) PostFD(open, max float64) {
 	}
 }
 
-func sanitizeLabel(v string) string {
-	if v == "" {
-		panic("empty label")
-	}
-	return v
-}
+var ErrEmptyLabel = errors.New("empty label")

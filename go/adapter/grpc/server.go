@@ -2,36 +2,83 @@ package grpcadapter
 
 import (
 	"context"
+	"log/slog"
 	"strings"
 	"sync"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
 	"google.golang.org/grpc/status"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
-	"github.com/tailucas/event-processor/adapter/mqtt"
 	dev "github.com/tailucas/event-processor/domain/device"
 	event "github.com/tailucas/event-processor/domain/event"
 	gen "github.com/tailucas/event-processor/internal/grpc/gen"
 )
 
+// ChannelOpener is the subset of the RabbitMQ broker needed for publishing.
+type ChannelOpener interface {
+	Channel() (*amqp.Channel, error)
+}
+
+// MQTTPublisher is the subset of the MQTT adapter used for Ring commands.
+type MQTTPublisher interface {
+	Publish(topic string, payload []byte) error
+}
+
 // Server implements gen.EventProcessorServer.
 type Server struct {
 	gen.UnimplementedEventProcessorServer
 	Devices      *dev.DeviceState
-	RabbitConn   *amqp.Connection
+	RabbitConn   ChannelOpener
 	DeviceConfig *configadapter.DeviceConfig
-	MQTTClient   *mqtt.Client
+	MQTTClient   MQTTPublisher
 	lastRequests map[string]time.Time
 	lastMu       sync.Mutex
 }
 
-func NewServer(devices *dev.DeviceState, rabbit *amqp.Connection, dc *configadapter.DeviceConfig, mqttClient *mqtt.Client) *Server {
-	return &Server{Devices: devices, RabbitConn: rabbit, DeviceConfig: dc, MQTTClient: mqttClient, lastRequests: make(map[string]time.Time)}
+// TraceUnaryInterceptor extracts W3C trace context from gRPC metadata and
+// creates a server span for every RPC.
+func TraceUnaryInterceptor() grpc.UnaryServerInterceptor {
+	return func(ctx context.Context, req interface{}, info *grpc.UnaryServerInfo, handler grpc.UnaryHandler) (interface{}, error) {
+		md, ok := metadata.FromIncomingContext(ctx)
+		if ok {
+			carrier := map[string]string{}
+			for _, key := range []string{"traceparent", "baggage"} {
+				if values := md.Get(key); len(values) > 0 {
+					carrier[key] = values[0]
+				}
+			}
+			if len(carrier) > 0 {
+				ctx = otel.GetTextMapPropagator().Extract(ctx, metadataCarrier(carrier))
+			}
+		}
+		ctx, span := otel.Tracer("event-processor").Start(ctx, info.FullMethod, trace.WithSpanKind(trace.SpanKindServer))
+		defer span.End()
+		return handler(ctx, req)
+	}
+}
+
+type metadataCarrier map[string]string
+
+func (c metadataCarrier) Get(key string) string { return c[key] }
+func (c metadataCarrier) Set(key, value string) { c[key] = value }
+func (c metadataCarrier) Keys() []string {
+	keys := make([]string, 0, len(c))
+	for k := range c {
+		keys = append(keys, k)
+	}
+	return keys
+}
+
+func NewServer(devices *dev.DeviceState, rabbit ChannelOpener, dc *configadapter.DeviceConfig, mqttPublisher MQTTPublisher) *Server {
+	return &Server{Devices: devices, RabbitConn: rabbit, DeviceConfig: dc, MQTTClient: mqttPublisher, lastRequests: make(map[string]time.Time)}
 }
 
 func (s *Server) Register(srv *grpc.Server) {
@@ -118,7 +165,7 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "publish_failed"})
 			continue
 		}
-		ok := event.PublishRequestedTrigger(ch, outCfg, "grpc")
+		ok := event.PublishRequestedTrigger(ctx, ch, outCfg, "grpc")
 		ch.Close()
 		if !ok {
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "publish_failed"})
@@ -127,43 +174,56 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 		resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label})
 		dev.RememberSnapshot(outCfg.DeviceKey, ctx)
 	}
+	slog.Info("Snapshot request handled", "device_key", req.DeviceKey, "requested_count", len(resp.Requested), "skipped_count", len(resp.Skipped))
 	return resp, nil
 }
 
 const onDemandMinInterval = 10 * time.Second
 
 func (s *Server) requestRingSnapshot(device dev.DeviceSnapshot, resp *gen.RequestSnapshotResponse, ctx context.Context) {
+	label := device.Label
+	if label == "" {
+		label = device.DeviceKey
+	}
 	if !strings.EqualFold(device.Component, "camera") {
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "not_a_camera"})
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label, Reason: "not_a_camera"})
 		return
 	}
 	if strings.EqualFold(device.Availability, "offline") {
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "offline"})
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label, Reason: "offline"})
 		return
 	}
 	if device.LocationID == "" {
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "unknown_location"})
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label, Reason: "unknown_location"})
 		return
 	}
 	s.lastMu.Lock()
-	prev, ok := s.lastRequests[device.DeviceKey]
-	s.lastMu.Unlock()
+	prev, existed := s.lastRequests[device.DeviceKey]
 	now := time.Now()
-	if ok && now.Sub(prev) < onDemandMinInterval {
+	if existed && now.Sub(prev) < onDemandMinInterval {
+		s.lastMu.Unlock()
 		retry := int64((onDemandMinInterval - now.Sub(prev)).Seconds())
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "recently_requested", RetryAfterSeconds: &retry})
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label, Reason: "recently_requested", RetryAfterSeconds: &retry})
 		return
 	}
-	topic := "ring/" + device.LocationID + "/camera/" + device.DeviceKey + "/take_snapshot/command"
-	if s.MQTTClient == nil || s.MQTTClient.Publish(topic, []byte("PRESS")) != nil {
-		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "publish_failed"})
-		return
-	}
-	s.lastMu.Lock()
+	// Reserve the timestamp before releasing the lock so concurrent requests
+	// cannot both pass the 10-second window check.
 	s.lastRequests[device.DeviceKey] = now
 	s.lastMu.Unlock()
+	topic := "ring/" + device.LocationID + "/camera/" + device.DeviceKey + "/take_snapshot/command"
+	if s.MQTTClient == nil || s.MQTTClient.Publish(topic, []byte("PRESS")) != nil {
+		s.lastMu.Lock()
+		if existed {
+			s.lastRequests[device.DeviceKey] = prev
+		} else {
+			delete(s.lastRequests, device.DeviceKey)
+		}
+		s.lastMu.Unlock()
+		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label, Reason: "publish_failed"})
+		return
+	}
 	dev.RememberSnapshot(device.DeviceKey, ctx)
-	resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label})
+	resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: label})
 }
 
 func boolVal(b *bool) bool {

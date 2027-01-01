@@ -2,8 +2,9 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-GO_BIN="${GO_BIN:-/tmp/opencode/event-processor-go}"
-if [[ ! -x "$GO_BIN" ]]; then
+if [[ -n "${GO_BIN:-}" ]]; then
+  :
+else
   GO_BIN="$(mktemp)"
   (cd "$ROOT_DIR/go" && go build -o "$GO_BIN" ./cmd/event-processor)
 fi

@@ -1537,7 +1537,7 @@ def fetch_ring_devices(headers: dict[str, str] | None = None) -> list[dict]:
     """
     if use_go_backend():
         from app.grpc_client import fetch_ring_devices_grpc
-        return fetch_ring_devices_grpc()
+        return fetch_ring_devices_grpc(headers=headers)
     api_server = app_config.get("app", "event_processor_address")
     api_method = "devices"
     response = requests.get(url=f"{api_server}/{api_method}", headers=headers, timeout=10)
@@ -1594,7 +1594,9 @@ def request_camera_snapshots(
     """
     if use_go_backend():
         from app.grpc_client import request_snapshot_grpc
-        return request_snapshot_grpc(device_key=device_key, camera_keys=camera_keys)
+        return request_snapshot_grpc(
+            device_key=device_key, camera_keys=camera_keys, headers=headers
+        )
     api_server = app_config.get("app", "event_processor_address")
     api_method = "snapshot"
     params: list[tuple[str, str]] = []
@@ -1787,7 +1789,13 @@ async def telegram_error_handler(update: Update, context: TelegramContextTypes.D
 def invalidate_remote_config(device_key):
     if use_go_backend():
         from app.grpc_client import invalidate_config_grpc
-        invalidate_config_grpc(device_key)
+        try:
+            invalidate_config_grpc(device_key, headers=_trace_headers())
+        except Exception as e:
+            log.warning(
+                "Unable to invalidate remote configuration",
+                extra={"device_key": device_key, "error": str(e)},
+            )
         return
     api_server = app_config.get("app", "event_processor_address")
     api_method = "invalidate_config"

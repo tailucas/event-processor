@@ -850,12 +850,20 @@ Distributed under the MIT License. See [LICENSE](LICENSE) for more information.
 [zmq-url]: https://zeromq.org/
 [zmq-shield]: https://img.shields.io/static/v1?style=for-the-badge&message=ZeroMQ&color=DF0000&logo=ZeroMQ&logoColor=FFFFFF&label=
 
-## Go port (in progress)
+## Go port
 
-A Go implementation of the Java event processor lives under `go/`. It builds with:
+The Go implementation of the event processor lives under `go/` and builds with:
 
 ```sh
 cd go && go build ./... && go test ./...
 ```
 
-The Go app exposes a gRPC `EventProcessor` service (see `go/internal/grpc/proto/event_processor.proto`) used by the Python side-car, with HTTP fallback retained in `app/__main__.py`.
+The container image builds both the Java jar and the Go binary. Select the backend with `USE_GO_APP`:
+
+- `USE_GO_APP=false` (default): the existing Java Spring Boot service runs.
+- `USE_GO_APP=true`: the Go service runs instead.
+
+The Go service exposes the gRPC `EventProcessor` interface
+(`go/internal/grpc/proto/event_processor.proto`) used by the Python side-car
+when `USE_GO_APP=true`, plus the health probes on port 8085. With
+`USE_GO_APP=false` the Python side-car continues to use the Java HTTP API.

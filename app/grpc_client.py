@@ -15,6 +15,13 @@ def channel():
     return grpc.insecure_channel(f"{host}:{port}")
 
 
+def metadata_from_headers(headers: dict[str, str] | None) -> tuple[tuple[str, str], ...]:
+    """Convert an HTTP-style W3C carrier to gRPC metadata."""
+    if not headers:
+        return ()
+    return tuple((str(key).lower(), str(value)) for key, value in headers.items())
+
+
 def device_snapshot_to_dict(snapshot: Any) -> dict[str, Any]:
     """Convert a protobuf DeviceSnapshot to the JSON shape of GET /devices."""
     return {
@@ -51,25 +58,39 @@ def snapshot_entry_to_dict(entry: Any) -> dict[str, Any]:
     return result
 
 
-def fetch_ring_devices_grpc() -> list[dict[str, Any]]:
+def fetch_ring_devices_grpc(headers: dict[str, str] | None = None) -> list[dict[str, Any]]:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
-        resp = stub.GetDevices(pb2.GetDevicesRequest(), timeout=5)
+        resp = stub.GetDevices(
+            pb2.GetDevicesRequest(),
+            metadata=metadata_from_headers(headers),
+            timeout=5,
+        )
         return [device_snapshot_to_dict(d) for d in resp.devices]
 
 
-def request_snapshot_grpc(device_key=None, camera_keys=None) -> dict[str, Any]:
+def request_snapshot_grpc(
+    device_key=None, camera_keys=None, headers: dict[str, str] | None = None
+) -> dict[str, Any]:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
         req = pb2.RequestSnapshotRequest(device_key=device_key or "", camera_keys=camera_keys or [])
-        resp = stub.RequestSnapshot(req, timeout=5)
+        resp = stub.RequestSnapshot(
+            req,
+            metadata=metadata_from_headers(headers),
+            timeout=5,
+        )
         return {
             "requested": [snapshot_entry_to_dict(r) for r in resp.requested],
             "skipped": [snapshot_entry_to_dict(s) for s in resp.skipped],
         }
 
 
-def invalidate_config_grpc(device_key) -> None:
+def invalidate_config_grpc(device_key, headers: dict[str, str] | None = None) -> None:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
-        stub.InvalidateConfig(pb2.InvalidateConfigRequest(device_key=device_key), timeout=5)
+        stub.InvalidateConfig(
+            pb2.InvalidateConfigRequest(device_key=device_key),
+            metadata=metadata_from_headers(headers),
+            timeout=5,
+        )

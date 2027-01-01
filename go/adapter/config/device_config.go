@@ -3,15 +3,24 @@ package configadapter
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
 	cfg "github.com/tailucas/event-processor/domain/config"
 )
+
+var ErrNotFound = errors.New("configuration not found")
+
+type cacheEntry struct {
+	at   time.Time
+	body []byte
+}
 
 type DeviceConfig struct {
 	HTTPClient    *http.Client
@@ -20,10 +29,9 @@ type DeviceConfig struct {
 	mu            sync.Mutex
 	haConfigCache map[string]cfg.HAConfig
 	configCache   map[string]cacheEntry
-}
-type cacheEntry struct {
-	at   time.Time
-	data interface{}
+	// cacheDeps maps a device key to cache entries that indirectly depend on it
+	// (for example an input's /api/output_link entry naming that output).
+	cacheDeps map[string]map[string]struct{}
 }
 
 func New(host, port string) *DeviceConfig {
@@ -33,6 +41,7 @@ func New(host, port string) *DeviceConfig {
 		Port:          port,
 		haConfigCache: make(map[string]cfg.HAConfig),
 		configCache:   make(map[string]cacheEntry),
+		cacheDeps:     make(map[string]map[string]struct{}),
 	}
 }
 
@@ -44,9 +53,16 @@ func (d *DeviceConfig) url(path, deviceKey string) string {
 	return u.String()
 }
 
+func cacheKey(deviceKey, path string) string {
+	return deviceKey + "\x00" + path
+}
+
 func (d *DeviceConfig) FetchInputDeviceConfig(deviceKey string) (*cfg.InputConfig, error) {
 	var out []cfg.InputConfig
 	if err := d.get("/api/input_config", deviceKey, &out); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if len(out) == 0 {
@@ -56,7 +72,7 @@ func (d *DeviceConfig) FetchInputDeviceConfig(deviceKey string) (*cfg.InputConfi
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
 	}
 	if out[0].DeviceKey != deviceKey {
-		return nil, fmt.Errorf("device key mismatch")
+		return nil, fmt.Errorf("device key mismatch: expected %s, got %s", deviceKey, out[0].DeviceKey)
 	}
 	return &out[0], nil
 }
@@ -64,6 +80,9 @@ func (d *DeviceConfig) FetchInputDeviceConfig(deviceKey string) (*cfg.InputConfi
 func (d *DeviceConfig) FetchOutputDeviceConfig(deviceKey string) (*cfg.OutputConfig, error) {
 	var out []cfg.OutputConfig
 	if err := d.get("/api/output_config", deviceKey, &out); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if len(out) == 0 {
@@ -73,7 +92,7 @@ func (d *DeviceConfig) FetchOutputDeviceConfig(deviceKey string) (*cfg.OutputCon
 		return nil, fmt.Errorf("expected exactly 1 configuration item for %s", deviceKey)
 	}
 	if out[0].DeviceKey != deviceKey {
-		return nil, fmt.Errorf("device key mismatch")
+		return nil, fmt.Errorf("device key mismatch: expected %s, got %s", deviceKey, out[0].DeviceKey)
 	}
 	return &out[0], nil
 }
@@ -91,6 +110,7 @@ func (d *DeviceConfig) PutHaConfig(ha cfg.HAConfig) {
 		d.haConfigCache[id] = ha
 	}
 }
+
 func (d *DeviceConfig) GetHaConfig(deviceID string) *cfg.HAConfig {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -107,19 +127,43 @@ func (d *DeviceConfig) InvalidateConfiguration(deviceKey string) {
 	if d.configCache == nil {
 		return
 	}
-	keysToRemove := make([]string, 0)
-	for k, v := range d.configCache {
-		if len(k) >= len(deviceKey) && k[:len(deviceKey)] == deviceKey {
-			keysToRemove = append(keysToRemove, k)
-			continue
-		}
-		if b, ok := v.data.([]byte); ok && containsBytes(b, []byte(deviceKey)) {
-			keysToRemove = append(keysToRemove, k)
+	removed := make(map[string]struct{})
+	prefix := deviceKey + "\x00"
+	for k := range d.configCache {
+		if strings.HasPrefix(k, prefix) {
+			removed[k] = struct{}{}
 		}
 	}
-	for _, k := range keysToRemove {
+	for k := range d.cacheDeps[deviceKey] {
+		removed[k] = struct{}{}
+	}
+	delete(d.cacheDeps, deviceKey)
+	for k := range removed {
 		delete(d.configCache, k)
 	}
+	for dep, keys := range d.cacheDeps {
+		for k := range removed {
+			delete(keys, k)
+		}
+		if len(keys) == 0 {
+			delete(d.cacheDeps, dep)
+		}
+	}
+}
+
+func (d *DeviceConfig) addCacheDependency(deviceKey, key string) {
+	if deviceKey == "" {
+		return
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.cacheDeps == nil {
+		d.cacheDeps = make(map[string]map[string]struct{})
+	}
+	if d.cacheDeps[deviceKey] == nil {
+		d.cacheDeps[deviceKey] = make(map[string]struct{})
+	}
+	d.cacheDeps[deviceKey][key] = struct{}{}
 }
 
 func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
@@ -127,40 +171,55 @@ func (d *DeviceConfig) get(path, deviceKey string, v interface{}) error {
 	if err != nil {
 		return err
 	}
+	if status == http.StatusNotFound {
+		return ErrNotFound
+	}
 	if status/100 != 2 {
-		return nil
+		detail := strings.TrimSpace(string(body))
+		if len(detail) > 200 {
+			detail = detail[:200]
+		}
+		return fmt.Errorf("config server %s for %s returned HTTP %d: %s", path, deviceKey, status, detail)
 	}
 	if len(body) == 0 {
-		return fmt.Errorf("empty response body")
+		return fmt.Errorf("config server %s for %s returned an empty response body", path, deviceKey)
 	}
-	return json.Unmarshal(body, v)
+	if err := json.Unmarshal(body, v); err != nil {
+		return fmt.Errorf("cannot decode %s for %s: %w", path, deviceKey, err)
+	}
+	return nil
 }
 
 func (d *DeviceConfig) cachedGet(path, deviceKey string) ([]byte, int, error) {
-	cacheKey := deviceKey + "/" + path
+	key := cacheKey(deviceKey, path)
 	d.mu.Lock()
 	if d.configCache == nil {
 		d.configCache = make(map[string]cacheEntry)
 	}
-	if e, ok := d.configCache[cacheKey]; ok && time.Since(e.at) <= time.Hour {
-		if b, ok := e.data.([]byte); ok {
-			d.mu.Unlock()
-			return b, 200, nil
-		}
+	if e, ok := d.configCache[key]; ok && time.Since(e.at) <= time.Hour {
+		body := append([]byte(nil), e.body...)
+		d.mu.Unlock()
+		return body, http.StatusOK, nil
 	}
 	d.mu.Unlock()
+
 	resp, err := d.HTTPClient.Get(d.url(path, deviceKey))
 	if err != nil {
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	if resp.StatusCode/100 != 2 {
-		return body, resp.StatusCode, nil
+	body, readErr := io.ReadAll(resp.Body)
+	if readErr != nil {
+		return nil, 0, readErr
 	}
-	d.mu.Lock()
-	d.configCache[cacheKey] = cacheEntry{at: time.Now(), data: body}
-	d.mu.Unlock()
+	if resp.StatusCode/100 == 2 || resp.StatusCode == http.StatusNotFound {
+		d.mu.Lock()
+		if d.configCache == nil {
+			d.configCache = make(map[string]cacheEntry)
+		}
+		d.configCache[key] = cacheEntry{at: time.Now(), body: append([]byte(nil), body...)}
+		d.mu.Unlock()
+	}
 	return body, resp.StatusCode, nil
 }
 
@@ -174,10 +233,16 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 		resp, err := d.HTTPClient.Post("http://"+d.Host+":"+d.Port+"/api/device_info", "application/json", bytes.NewReader(b))
 		if err != nil {
 			lastErr = err
-			time.Sleep(250 * time.Millisecond)
+			if attempt < 2 {
+				time.Sleep(250 * time.Millisecond)
+			}
 			continue
 		}
+		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if resp.StatusCode/100 != 2 {
+			return fmt.Errorf("config server device_info returned HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(body)))
+		}
 		return nil
 	}
 	return lastErr
@@ -186,10 +251,17 @@ func (d *DeviceConfig) PostDeviceInfo(device interface{}) error {
 func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig, error) {
 	var out []cfg.OutputConfig
 	if err := d.get("/api/output_link", deviceKey, &out); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if len(out) == 0 {
 		return nil, nil
+	}
+	key := cacheKey(deviceKey, "/api/output_link")
+	for _, output := range out {
+		d.addCacheDependency(output.DeviceKey, key)
 	}
 	return out, nil
 }
@@ -197,6 +269,9 @@ func (d *DeviceConfig) FetchLinkedOutputs(deviceKey string) ([]cfg.OutputConfig,
 func (d *DeviceConfig) FetchMeterConfig(deviceKey string) (*cfg.MeterConfig, error) {
 	var out []cfg.MeterConfig
 	if err := d.get("/api/meter_config", deviceKey, &out); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil, nil
+		}
 		return nil, err
 	}
 	if len(out) == 0 {
@@ -208,23 +283,8 @@ func (d *DeviceConfig) FetchMeterConfig(deviceKey string) (*cfg.MeterConfig, err
 	return &out[0], nil
 }
 
-func (d *DeviceConfig) Close() {}
-
-func containsBytes(haystack, needle []byte) bool {
-	if len(needle) == 0 {
-		return true
+func (d *DeviceConfig) Close() {
+	if d.HTTPClient != nil {
+		d.HTTPClient.CloseIdleConnections()
 	}
-	for i := 0; i+len(needle) <= len(haystack); i++ {
-		match := true
-		for j := range needle {
-			if haystack[i+j] != needle[j] {
-				match = false
-				break
-			}
-		}
-		if match {
-			return true
-		}
-	}
-	return false
 }

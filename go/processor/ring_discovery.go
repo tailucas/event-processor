@@ -38,22 +38,24 @@ func RingDiscoveryDedupKey() string {
 }
 
 func AwaitRingDeviceInformation(rd *dev.RingDiscovery, timeoutSeconds int) bool {
+	return AwaitRingDeviceInformationContext(context.Background(), rd, timeoutSeconds)
+}
+
+func AwaitRingDeviceInformationContext(ctx context.Context, rd *dev.RingDiscovery, timeoutSeconds int) bool {
 	if timeoutSeconds <= 0 {
 		slog.Warn("Not awaiting Ring device information, disabled by configuration", "setting", "RING_DISCOVERY_TIMEOUT_SECONDS")
 		return true
 	}
-	seen := rd.AwaitInformation(time.Duration(timeoutSeconds) * time.Second)
+	seen := rd.AwaitInformationContext(ctx, time.Duration(timeoutSeconds)*time.Second)
 	if seen {
 		slog.Info("Ring device information is available", "topic", rd.GetInformationTopic())
-		if m := metrics.Default; m != nil {
-			v := float64(1)
-			_ = v
+		if m := metrics.GetInstance(); m != nil {
 			m.PostMetric("ring_discovery", nil, map[string]string{"result": "received"})
 		}
 		return true
 	}
 	slog.Error("No Ring device information after MQTT discovery", "timeout_seconds", timeoutSeconds)
-	if m := metrics.Default; m != nil {
+	if m := metrics.GetInstance(); m != nil {
 		m.PostMetric("ring_discovery", nil, map[string]string{"result": "missing"})
 	}
 	RaiseRingDiscoveryIncident(timeoutSeconds)

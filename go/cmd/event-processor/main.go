@@ -2,20 +2,21 @@ package main
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
 	"os/signal"
 	"strconv"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/getsentry/sentry-go"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-
-	amqp "github.com/rabbitmq/amqp091-go"
+	"golang.org/x/sync/errgroup"
 
 	connect "github.com/1Password/connect-sdk-go/connect"
 	pd "github.com/tailucas/event-processor/adapter/alerting/pagerduty"
@@ -33,48 +34,72 @@ import (
 	"google.golang.org/grpc"
 )
 
+var flagLookup = func(name string) (string, error) {
+	if credsProvider == nil {
+		return "", errors.New("no credential provider")
+	}
+	return credsProvider.GetField("flags", "value", name)
+}
+
 var (
 	credsProvider    *onepassword.Provider
 	pagerDuty        *pd.Client
 	pagerDutyKey     string
 	appName          string
 	deviceName       string
+	featureFlagMu    sync.RWMutex
 	featureFlagCache = make(map[string]bool)
 )
 
 func main() {
+	if err := run(); err != nil {
+		log.Fatalf("event-processor: %v", err)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+
 	cfg := LoadConfig()
 	appName = cfg.AppName
 	deviceName = cfg.DeviceName
 
-	shutdown, err := telemetry.Init(context.Background(), appName)
+	shutdownTelemetry, err := telemetry.Init(ctx, appName)
 	if err != nil {
-		log.Printf("telemetry init: %v", err)
+		slog.Error("Telemetry initialization failed; continuing without traces", "err", err)
+		shutdownTelemetry = func(context.Context) error { return nil }
 	}
-	defer func() { _ = shutdown(context.Background()) }()
+	defer func() {
+		if shutdownTelemetry != nil {
+			_ = shutdownTelemetry(context.Background())
+		}
+	}()
 
 	// 1Password
-	if os.Getenv("OP_CONNECT_HOST") != "" && os.Getenv("OP_CONNECT_TOKEN") != "" {
-		client, err := connect.NewClientFromEnvironment()
-		if err != nil {
-			log.Printf("1password client: %v", err)
-		} else {
-			vault := os.Getenv("OP_VAULT")
-			credsProvider = onepassword.NewProvider(client, vault)
-			if vaults, err := credsProvider.ListVaults(); err == nil {
-				log.Printf("1password vaults: %d", len(vaults))
-				if len(vaults) == 0 {
-					log.Fatalf("No credential vaults are available.")
-				}
-			} else {
-				log.Printf("1password list vaults: %v", err)
+	opHost := onepassword.ReadSecretOrEnv("OP_CONNECT_HOST")
+	opToken := onepassword.ReadSecretOrEnv("OP_CONNECT_TOKEN")
+	if opHost != "" && opToken != "" {
+		client := connect.NewClient(opHost, opToken)
+		vault := onepassword.ReadSecretOrEnv("OP_VAULT")
+		credsProvider = onepassword.NewProvider(client, vault)
+		if vaults, err := credsProvider.ListVaults(); err == nil {
+			slog.Info("1Password connected", "vault_count", len(vaults))
+			if len(vaults) == 0 {
+				return errNoCredentialVaults
 			}
+		} else {
+			slog.Error("Cannot list 1Password vaults", "err", err)
 		}
+	} else {
+		slog.Warn("No 1Password credentials available; credential-dependent features are disabled")
 	}
 	// Sentry
 	if credsProvider != nil {
 		if dsn, err := credsProvider.GetField("Sentry", "dsn", appName); err == nil && dsn != "" {
-			_ = sentry.Init(sentry.ClientOptions{Dsn: dsn, TracesSampleRate: 1.0})
+			if err := sentry.Init(sentry.ClientOptions{Dsn: dsn, TracesSampleRate: 1.0}); err != nil {
+				slog.Error("Cannot initialize Sentry", "err", err)
+			}
 		}
 	}
 	// PagerDuty
@@ -88,7 +113,10 @@ func main() {
 	processor.SetPagerDuty(pagerDuty, pagerDutyKey, appName, deviceName, isFeatureEnabled)
 	// Resolve PagerDuty at startup, mirroring Java EventProcessor.main
 	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
-		_, _ = pagerDuty.Resolve(context.Background(), appName)
+		if _, err := pagerDuty.Resolve(context.Background(), appName); err != nil {
+			slog.Error("Cannot update PagerDuty", "err", err)
+			sentry.CaptureException(err)
+		}
 	}
 
 	devices := dev.NewDeviceState()
@@ -96,27 +124,11 @@ func main() {
 	metrics.SetDefault(m)
 	m.PostMetric("startup", nil, nil)
 
-	// Health probes stay available from the earliest point, including while
-	// Ring discovery is awaited below.
-	startHTTPHealthServer()
-
-	rabbitHost := os.Getenv("RABBITMQ_SERVER_ADDRESS")
-	if rabbitHost == "" {
-		rabbitHost = "localhost"
-	}
-	rabbitConn, err := rabbitmq.Dial(rabbitmq.URL(rabbitHost))
-	if err != nil {
-		log.Printf("rabbitmq dial: %v", err)
-	}
-	var amqpConn *amqp.Connection
-	if rabbitConn != nil {
-		amqpConn = rabbitConn.Conn()
-	}
 	dc := configadapter.New(os.Getenv("CONFIG_HOST"), os.Getenv("CONFIG_HOST_PORT"))
-	if os.Getenv("CONFIG_HOST") == "" {
+	if dc.Host == "" {
 		dc.Host = "localhost"
 	}
-	if os.Getenv("CONFIG_HOST_PORT") == "" {
+	if dc.Port == "" {
 		dc.Port = "8085"
 	}
 	dev.RingDeviceConfig = dc
@@ -126,27 +138,29 @@ func main() {
 	eventExchangeName := envOr("MESSAGE_EVENT_EXCHANGE_NAME", envOr("RABBITMQ_EXCHANGE", "home_automation"))
 	expiration := envOr("MESSAGE_CONTROL_EXPIRY_MS", "60000")
 	ev.Configure(controlExchangeName, expiration)
+	broker := rabbitmq.NewBroker()
 
-	// wait for Python config server
-	configHost := dc.Host
-	configPort := dc.Port
-	ready := false
-	httpClient := &http.Client{Timeout: 2 * time.Second}
-	for !ready {
-		resp, err := httpClient.Get(fmt.Sprintf("http://%s:%s/api/running", configHost, configPort))
-		if err == nil && resp.StatusCode/100 == 2 {
-			b := make([]byte, 10)
-			n, _ := resp.Body.Read(b)
-			resp.Body.Close()
-			if string(b[:n]) == "true" {
-				ready = true
-			}
-		}
-		if !ready {
-			time.Sleep(2 * time.Second)
-		}
+	g, gctx := errgroup.WithContext(ctx)
+
+	healthSrv := startHTTPHealthServer()
+	g.Go(func() error { return serveHTTP(gctx, healthSrv, "health") })
+
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("/metrics", promhttp.HandlerFor(m.Registry(), promhttp.HandlerOpts{}))
+	metricsSrv := &http.Server{
+		Addr:              ":" + cfg.MetricsPort,
+		Handler:           metricsMux,
+		ReadHeaderTimeout: 5 * time.Second,
 	}
-	log.Printf("config server ready")
+	g.Go(func() error { return serveHTTP(gctx, metricsSrv, "metrics") })
+
+	if err := waitForConfigServer(gctx, dc.Host, dc.Port); err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
+		return err
+	}
+	slog.Info("Config server ready")
 
 	mqttHost := os.Getenv("MQTT_SERVER_ADDRESS")
 	if mqttHost == "" {
@@ -154,41 +168,40 @@ func main() {
 	}
 	mqttClient, mqttErr := mqtt.New(mqtt.BrokerURL(mqttHost), appName)
 	if mqttErr != nil {
-		log.Printf("mqtt connect: %v", mqttErr)
+		slog.Error("Cannot create MQTT client", "err", mqttErr)
 	}
 	rd := dev.NewRingDiscovery()
 	if mqttClient != nil {
-		if err := mqttClient.Subscribe("#", makeMqttCallback(amqpConn, dc, m, rd, devices)); err != nil {
-			log.Printf("mqtt subscribe: %v", err)
+		callback := makeMqttCallback(broker, dc, m, rd, devices)
+		if err := mqttClient.Subscribe("#", callback); err != nil {
+			slog.Error("MQTT subscribe failed", "err", err)
 		}
 		if isFeatureEnabled("send-home-assistant-discovery") {
-			_ = mqttClient.Publish("homeassistant/status", []byte("online"))
+			mqttClient.OnConnect(func() {
+				if err := mqttClient.Publish("homeassistant/status", []byte("online")); err != nil {
+					slog.Error("Cannot publish Home Assistant discovery message", "err", err)
+				}
+			})
 		}
-		rd.MarkDiscoveryRequested()
+		mqttClient.OnConnect(func() { rd.MarkDiscoveryRequested() })
 	}
 
-	srv := grpc.NewServer()
-	grpcadapter.NewServer(devices, amqpConn, dc, mqttClient).Register(srv)
+	srv := grpc.NewServer(grpc.UnaryInterceptor(grpcadapter.TraceUnaryInterceptor()))
+	grpcadapter.NewServer(devices, broker, dc, mqttClient).Register(srv)
 
 	lis, err := net.Listen("tcp", cfg.GrpcAddr)
 	if err != nil {
-		log.Fatalf("listen: %v", err)
+		return err
 	}
-	go func() {
-		if err := srv.Serve(lis); err != nil {
-			log.Fatalf("grpc serve: %v", err)
-		}
-	}()
+	g.Go(func() error { return serveGRPC(gctx, srv, lis) })
 
-	http.Handle("/metrics", promhttp.HandlerFor(m.Registry(), promhttp.HandlerOpts{}))
-	go func() {
-		log.Printf("metrics listening on :%s", cfg.MetricsPort)
-		if err := http.ListenAndServe(":"+cfg.MetricsPort, nil); err != nil {
-			log.Printf("metrics: %v", err)
-		}
-	}()
-
-	startRabbitConsumer(amqpConn, dc, m, eventExchangeName)
+	rabbitHost := os.Getenv("RABBITMQ_SERVER_ADDRESS")
+	if rabbitHost == "" {
+		rabbitHost = "localhost"
+	}
+	g.Go(func() error {
+		return runRabbitConsumer(gctx, broker, rabbitmq.URL(rabbitHost), dc, m, eventExchangeName)
+	})
 
 	// Ring discovery
 	ringTimeoutSec := 120
@@ -198,74 +211,54 @@ func main() {
 		}
 	}
 	ringRequired := os.Getenv("RING_DISCOVERY_REQUIRED") == "true"
-	if ringTimeoutSec > 0 {
-		ok := processor.AwaitRingDeviceInformation(rd, ringTimeoutSec)
-		if !ok {
-			log.Printf("No Ring device information after MQTT discovery")
-			if ringRequired {
-				log.Fatalf("Exiting, Ring device information is required")
-			}
-			go func() {
-				if rd.AwaitInformation(12 * time.Hour) {
-					log.Printf("Ring device information arrived after startup check")
-					processor.ResolveRingDiscoveryIncident()
-				}
-			}()
-		} else {
-			log.Printf("Ring device information is available")
-		}
-	}
+	g.Go(func() error { return runRingDiscovery(gctx, rd, ringTimeoutSec, ringRequired) })
+	g.Go(func() error { return runFDMetrics(gctx, m) })
 
-	go func() {
-		for {
-			time.Sleep(30 * time.Second)
-			entries, _ := os.ReadDir("/proc/self/fd")
-			open := float64(len(entries))
-			var max float64 = -1
-			var rlim syscall.Rlimit
-			if err := syscall.Getrlimit(syscall.RLIMIT_NOFILE, &rlim); err == nil {
-				max = float64(rlim.Cur)
-			}
-			m.PostFD(open, max)
-			log.Printf("open_fds=%d", len(entries))
-		}
-	}()
-	fmt.Printf("event-processor (go) started grpc=%s metrics=%s\n", cfg.GrpcAddr, cfg.MetricsPort)
-	sigCh := make(chan os.Signal, 1)
-	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
-	<-sigCh
-	log.Printf("Shutting down")
+	slog.Info("Event processor started", "grpc_addr", cfg.GrpcAddr, "metrics_port", cfg.MetricsPort, "exchange", controlExchangeName)
+	waitErr := g.Wait()
+
+	// Shutdown order: listeners and workers have drained; now close adapters.
 	if mqttClient != nil {
 		mqttClient.Disconnect()
 	}
-	if rabbitConn != nil {
-		_ = rabbitConn.Close()
+	if err := broker.Close(); err != nil {
+		slog.Warn("During closing of RabbitMQ connection", "err", err)
 	}
-	srv.GracefulStop()
 	if pagerDuty != nil && isFeatureEnabled("pager-duty-tickets") {
-		severity := "info"
-		_, _ = pagerDuty.Trigger(context.Background(), appName, appName+" shutdown", deviceName, severity)
+		if _, err := pagerDuty.Trigger(context.Background(), appName, appName+" shutdown", deviceName, "info"); err != nil {
+			slog.Error("Cannot update PagerDuty", "err", err)
+		}
 	}
 	if credsProvider != nil {
 		credsProvider.Close()
 	}
-	_ = shutdown(context.Background())
+	if err := shutdownTelemetry(context.Background()); err != nil {
+		slog.Warn("Error closing OpenTelemetry SDK", "err", err)
+	}
+	shutdownTelemetry = nil
 	sentry.Flush(2 * time.Second)
-	os.Exit(0)
+	if sentryClient := sentry.CurrentHub().Client(); sentryClient != nil {
+		sentryClient.Close()
+	}
+	return waitErr
 }
 
+var errNoCredentialVaults = errors.New("No credential vaults are available.")
+
 func isFeatureEnabled(name string) bool {
-	if cached, ok := featureFlagCache[name]; ok {
+	featureFlagMu.RLock()
+	cached, ok := featureFlagCache[name]
+	featureFlagMu.RUnlock()
+	if ok {
 		return cached
 	}
-	if credsProvider == nil {
-		return false
-	}
-	val, err := credsProvider.GetField("flags", "value", name)
+	val, err := flagLookup(name)
 	if err != nil {
 		return false
 	}
 	res := val == "true" || val == "1"
+	featureFlagMu.Lock()
 	featureFlagCache[name] = res
+	featureFlagMu.Unlock()
 	return res
 }

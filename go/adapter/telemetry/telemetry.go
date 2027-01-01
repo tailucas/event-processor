@@ -2,11 +2,13 @@ package telemetry
 
 import (
 	"context"
+	"log/slog"
 	"os"
 	"strings"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -14,35 +16,54 @@ import (
 	semconv "go.opentelemetry.io/otel/semconv/v1.26.0"
 )
 
-// Init initializes a tracer provider. Returns shutdown func.
+// Init initializes the OpenTelemetry tracer provider and W3C propagator.
+// The returned shutdown function is always safe to call.
 func Init(ctx context.Context, serviceName string) (func(context.Context) error, error) {
 	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(propagation.TraceContext{}, propagation.Baggage{}))
-	if os.Getenv("OTEL_SDK_DISABLED") == "true" {
-		return func(context.Context) error { return nil }, nil
+	otel.SetErrorHandler(otel.ErrorHandlerFunc(func(err error) {
+		slog.Error("OpenTelemetry error", "err", err)
+	}))
+	noop := func(context.Context) error { return nil }
+	if strings.EqualFold(os.Getenv("OTEL_SDK_DISABLED"), "true") {
+		return noop, nil
 	}
-	exp, err := otlptracehttp.New(ctx)
+
+	protocol := os.Getenv("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL")
+	if protocol == "" {
+		protocol = os.Getenv("OTEL_EXPORTER_OTLP_PROTOCOL")
+	}
+	var exporter sdktrace.SpanExporter
+	var err error
+	switch strings.ToLower(strings.TrimSpace(protocol)) {
+	case "grpc":
+		exporter, err = otlptracegrpc.New(ctx)
+	default:
+		exporter, err = otlptracehttp.New(ctx)
+	}
 	if err != nil {
-		return nil, err
+		return noop, err
 	}
-	name := serviceName
-	if v := os.Getenv("OTEL_SERVICE_NAME"); v != "" {
-		name = v
+
+	attrs := make([]attribute.KeyValue, 0, 2)
+	if os.Getenv("OTEL_SERVICE_NAME") == "" && serviceName != "" {
+		attrs = append(attrs, semconv.ServiceName(serviceName))
 	}
-	attrs := []attribute.KeyValue{semconv.ServiceName(name)}
 	if v := os.Getenv("DEVICE_NAME"); v != "" {
 		attrs = append(attrs, attribute.String("service.instance.id", v))
 	}
-	if v := os.Getenv("OTEL_RESOURCE_ATTRIBUTES"); v != "" {
-		for _, pair := range strings.Split(v, ",") {
-			parts := strings.SplitN(pair, "=", 2)
-			if len(parts) == 2 {
-				attrs = append(attrs, attribute.String(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1])))
-			}
-		}
+	res, err := resource.New(ctx,
+		resource.WithFromEnv(),
+		resource.WithTelemetrySDK(),
+		resource.WithProcess(),
+		resource.WithOS(),
+		resource.WithAttributes(attrs...),
+	)
+	if err != nil {
+		return noop, err
 	}
-	res, _ := resource.New(ctx, resource.WithAttributes(attrs...))
+
 	tp := sdktrace.NewTracerProvider(
-		sdktrace.WithBatcher(exp),
+		sdktrace.WithBatcher(exporter),
 		sdktrace.WithResource(res),
 	)
 	otel.SetTracerProvider(tp)

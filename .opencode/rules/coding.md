@@ -9,10 +9,13 @@ globs:
 
 # event-processor Coding Standards
 
-Event processing application: a Java Spring Boot service that consumes device
-events from RabbitMQ/MQTT and drives output devices (cameras, meters, rings,
-detectors, generic HA devices), plus a Python Flask/FastAPI web application
-for configuration and event log UI.
+Event processing application: an event-processing core available as a
+Spring Boot Java service or a Go service (selected with `USE_GO_APP`) that
+consumes device events from RabbitMQ/MQTT and drives output devices (cameras,
+meters, rings, detectors, generic HA devices), plus a Python Flask/FastAPI web
+application for configuration and event log UI. The Python side-car talks to
+the Go processor over gRPC (`app/grpc_client.py`) and to the Java processor over
+its legacy HTTP endpoints when `USE_GO_APP=false`.
 
 ## 1. Posture
 
@@ -21,9 +24,12 @@ for configuration and event log UI.
   Sentry structured logs, feature flags) are the direction of travel for all
   sibling apps — **backport them to base-app** when they prove out, so every
   fork inherits them.
-- Java is the event-processing core; Python serves the web/config surface.
-  Keep the boundary clean: they communicate via the same RabbitMQ/ZMQ
-  transports and shared configuration conventions, not shared code.
+- Java and Go are interchangeable implementations of the event-processing core;
+  `USE_GO_APP=true` selects Go, false selects Java. Python serves the
+  web/config surface and dispatches to the selected backend (`app/backend.py`).
+  Keep the boundary clean: Python↔Go uses gRPC; Python↔Java uses the legacy HTTP
+  endpoints; event transport is RabbitMQ/MQTT with shared configuration
+  conventions.
 - Sibling standards live in `build.md`, `config.md`, `container.md`, `mq.md`,
   `observability.md`, `logging.md` and `telegram.md` — defer to them, and refresh
   this file as the templates evolve.
@@ -66,6 +72,23 @@ for configuration and event log UI.
   trigger and returns what it asked for and skipped; the picture arrives later as a
   normal event (see `telegram.md` §6). Do not make an endpoint wait for the image —
   that duplicates the event path and makes the chat a second arbiter of delivery.
+
+## 2b. Go (`go/`, Go modules)
+
+- Go implementation lives under `go/` and mirrors the Java event core:
+  `go/domain/device` (device models and trigger rules), `go/domain/event`
+  (event processing), `go/domain/config` (configuration models),
+  `go/adapter/{config,grpc,mqtt,rabbitmq,metrics,telemetry,alerting,secrets}`
+  (external boundaries), `go/processor` (Ring discovery incidents) and
+  `go/cmd/event-processor` (wiring).
+- Libraries are adapted at the boundary with small interfaces; do not leak
+  Paho, AMQP, Prometheus or OTel types into domain logic where avoidable.
+- Use `context.Context` for cancellation/timeouts, return errors instead of
+  mimicking Java exceptions with `panic`, and avoid package-level mutable
+  globals in new code.
+- `go vet ./...`, `go test -race ./...` and `gofmt -l .` are the Go gates.
+- Logs use `log/slog`; keep structured key/value fields, never interpolate
+  values into the message. Use the same level meaning as below.
 
 ## 3. Python (`app/`, `pyproject.toml`)
 

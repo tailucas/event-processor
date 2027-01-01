@@ -108,9 +108,9 @@ generic path:
 
 | Need | Path | Example |
 |---|---|---|
-| Read device state | `GET` the Java REST API in an executor | `/ring` → `GET /devices` |
+| Read device state | gRPC `GetDevices` when `USE_GO_APP=true`, otherwise `GET` the Java REST API in an executor | `/ring` → `GET /devices` |
 | Change an input/output's enabled state | ZMQ to the Python `EventProcessor` (`{"bot": {"command": ...}}` → `URL_WORKER_APP`, replies pushed back to `URL_WORKER_TELEGRAM_BOT`) | `/inputon`, `/outputoff` |
-| Ask for something only the Java side can do | `POST` the Java REST API in an executor | `/snapshot` → `POST /snapshot` |
+| Ask for something only the event core can do | gRPC `RequestSnapshot` when `USE_GO_APP=true`, otherwise `POST` the Java REST API in an executor | `/snapshot` → `POST /snapshot` |
 
 The generic `/inputon`, `/inputoff`, `/outputon`, `/outputoff` commands share
 `telegram_bot_cmd` and use the middle path. **A new command that only reads does
@@ -258,9 +258,11 @@ so the bot enumerates them itself (`snapshot_camera_outputs`, read under its own
 Flask app context) and passes their keys to the processor, which publishes the
 normal output trigger for each. The same window and the same trace cover both.
 
-**Transport.** One `POST {event_processor_address}/snapshot` in an executor
-(`device_key` only when one was named). The processor publishes the bridge's
-`PRESS` and answers with `requested` and `skipped`, each skip naming a reason
+**Transport.** When `USE_GO_APP=true`, one gRPC `RequestSnapshot` call in an
+executor, carrying the W3C trace metadata built on the event loop; otherwise one
+`POST {event_processor_address}/snapshot` (`device_key` only when one was named).
+The processor publishes the bridge's `PRESS` and answers with `requested` and
+`skipped`, each skip naming a reason
 (`offline`, `recently_requested` with `retry_after_seconds`, `not_a_camera`,
 `unknown_location`, `publish_failed`). The reply states a partial result honestly;
 never claim a camera the processor skipped.

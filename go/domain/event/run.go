@@ -12,6 +12,7 @@ import (
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -42,7 +43,21 @@ var (
 	recentEscalationsMu    sync.Mutex
 	unconfiguredDeviceKeys = make(map[string]bool)
 	unconfiguredMu         sync.Mutex
+	deviceLocksMu          sync.Mutex
+	deviceLocks            = make(map[string]*sync.Mutex)
 )
+
+func lockDevice(deviceKey string) func() {
+	deviceLocksMu.Lock()
+	lock, ok := deviceLocks[deviceKey]
+	if !ok {
+		lock = &sync.Mutex{}
+		deviceLocks[deviceKey] = lock
+	}
+	deviceLocksMu.Unlock()
+	lock.Lock()
+	return lock.Unlock
+}
 
 // ClearEventState resets process-global event state (tests).
 func ClearEventState() {
@@ -55,6 +70,9 @@ func ClearEventState() {
 	recentEscalationsMu.Lock()
 	recentEscalations = make(map[string]string)
 	recentEscalationsMu.Unlock()
+	deviceLocksMu.Lock()
+	deviceLocks = make(map[string]*sync.Mutex)
+	deviceLocksMu.Unlock()
 }
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
@@ -62,13 +80,13 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if e.InitTime == 0 {
 		e.InitTime = nowMs
 	}
-	if m := metrics.Default; m != nil {
+	if m := metrics.GetInstance(); m != nil {
 		v := float64(nowMs - e.InitTime)
 		m.PostMetric("event_queue_time", &v, nil)
 	}
 	defer func() {
 		if r := recover(); r != nil {
-			if m := metrics.Default; m != nil {
+			if m := metrics.GetInstance(); m != nil {
 				m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": fmt.Sprint(r)})
 			}
 			sentry.CaptureException(fmt.Errorf("panic: %v", r))
@@ -84,6 +102,8 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		slog.Error("No identifier for device", "source", e.Source, "device_type", e.Device.GetDeviceType())
 		return
 	}
+	unlockDevice := lockDevice(deviceKey)
+	defer unlockDevice()
 	deviceLabel := e.Device.GetDeviceLabel()
 	deviceType := e.Device.GetDeviceType()
 	deviceDesc := deviceLabel
@@ -97,15 +117,18 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	metricTags["input_label"] = deviceDesc
 	slog.Debug("Device identity", "device_type", deviceType, "device_key", deviceKey, "device_label", deviceLabel)
 
-	if m := metrics.Default; m != nil {
+	if m := metrics.GetInstance(); m != nil {
 		m.PostMetric("event", nil, metricTags)
 	}
-	isHeartbeat := e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat.")
+	isHeartbeat := e.Device.IsHeartbeat() || strings.Contains(e.Source, ".heartbeat.")
 	// heartbeat handling
 	if isHeartbeat {
 		slog.Debug("Heartbeat", "source", e.Source, "device_description", deviceDesc)
 		if dc != nil {
-			_ = dc.PostDeviceInfo(e.Device)
+			if err := dc.PostDeviceInfo(e.Device); err != nil {
+				slog.Error("Cannot post device info", "device_key", deviceKey, "source", e.Source, "err", err)
+				sentry.CaptureException(err)
+			}
 		}
 		// Heartbeats carry current device state. If a Sensor reports inactive
 		// and was previously triggering, reset trigger state and resolve escalation.
@@ -119,7 +142,10 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				delete(recentEscalations, deviceKey)
 				recentEscalationsMu.Unlock()
 				if escalationKey != "" && PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
-					_, _ = PagerDutyGlobal.Resolve(context.Background(), escalationKey)
+					if _, err := PagerDutyGlobal.Resolve(context.Background(), escalationKey); err != nil {
+						slog.Error("Cannot resolve PagerDuty incident from heartbeat", "err", err)
+						sentry.CaptureException(err)
+					}
 				}
 			}
 		}
@@ -167,7 +193,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	deviceConfig, err := dc.FetchInputDeviceConfig(deviceKey)
 	if err != nil {
-		if m := metrics.Default; m != nil {
+		if m := metrics.GetInstance(); m != nil {
 			m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
 		}
 		sentry.CaptureException(err)
@@ -196,7 +222,10 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		if escalationKey != "" {
 			slog.Info("Device no longer requires escalation", "device_description", deviceDesc)
 			if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
-				_, _ = PagerDutyGlobal.Resolve(context.Background(), escalationKey)
+				if _, err := PagerDutyGlobal.Resolve(context.Background(), escalationKey); err != nil {
+					slog.Error("Cannot update PagerDuty", "err", err)
+					sentry.CaptureException(err)
+				}
 			}
 		}
 		slog.Debug("Device does not trigger any outputs based on current configuration or state", "device_description", deviceDesc)
@@ -236,7 +265,7 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	}
 	triggeredDuration := triggerLatchHistory.GetTriggeredDuration(deviceKey)
 	if triggeredDuration != nil {
-		if m := metrics.Default; m != nil {
+		if m := metrics.GetInstance(); m != nil {
 			v := float64(*triggeredDuration)
 			m.PostMetric("triggered_duration", &v, metricTags)
 		}
@@ -268,70 +297,95 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 			c, e2 := e.Conn.Channel()
 			ch, err = c, e2
 		}
-		if err == nil && ch != nil {
-			defer ch.Close()
-			_ = ch.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil)
-			unixTime := time.Now().Unix()
-			for _, output := range linkedOutputs {
-				if !output.IsDeviceEnabled() {
-					slog.Warn("Device does not trigger output because output is not enabled", "device_description", deviceDesc, "output_device", output.DeviceLabel)
+		if err != nil || ch == nil {
+			slog.Error("Cannot open output channel", "device_description", deviceDesc, "source", e.Source, "err", err)
+			if m := metrics.GetInstance(); m != nil {
+				m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
+			}
+			if err != nil {
+				sentry.CaptureException(err)
+			}
+			return
+		}
+		defer ch.Close()
+		if err := ch.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil); err != nil {
+			slog.Error("Cannot declare control exchange", "exchange", exchangeName, "err", err)
+			if m := metrics.GetInstance(); m != nil {
+				m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
+			}
+			sentry.CaptureException(err)
+			return
+		}
+		unixTime := time.Now().Unix()
+		for _, output := range linkedOutputs {
+			if !output.IsDeviceEnabled() {
+				slog.Warn("Device does not trigger output because output is not enabled", "device_description", deviceDesc, "output_device", output.DeviceLabel)
+				continue
+			}
+			if output.TriggerInterval != nil && triggerOutputHistory.TriggeredWithin(output.DeviceKey, *output.TriggerInterval) {
+				slog.Warn("Output device has been triggered already within the trigger interval", "output_device", output.DeviceLabel, "trigger_interval", *output.TriggerInterval)
+				continue
+			}
+			outputCtx, outputSpan := otel.Tracer("event-processor").Start(eventCtx, "event.trigger.output", trace.WithSpanKind(trace.SpanKindProducer))
+			root := map[string]interface{}{
+				"timestamp":        unixTime,
+				"active_input":     e.Device,
+				"output_triggered": output,
+			}
+			propagationCarrier := make(map[string]string)
+			otel.GetTextMapPropagator().Inject(outputCtx, textMapCarrier(propagationCarrier))
+			for k, v := range propagationCarrier {
+				root[k] = v
+			}
+			wire, marshalErr := msgpack.Marshal(root)
+			if marshalErr != nil {
+				outputSpan.RecordError(marshalErr)
+				outputSpan.SetStatus(codes.Error, marshalErr.Error())
+				outputSpan.End()
+				slog.Warn("Cannot marshal output trigger", "err", marshalErr)
+				continue
+			}
+			routingKey := output.TriggerTopic
+			if routingKey == "" {
+				suffix := namePattern.ReplaceAllString(strings.ReplaceAll(strings.ToLower(output.DeviceType), " ", "_"), "_")
+				if suffix == "" {
+					outputSpan.RecordError(fmt.Errorf("invalid topic suffix for %q", output.DeviceType))
+					outputSpan.SetStatus(codes.Error, "invalid topic suffix")
+					outputSpan.End()
+					slog.Warn("Device maps to invalid command topic suffix", "input_device", deviceDesc, "output_type", output.DeviceType)
 					continue
 				}
-				if output.TriggerInterval != nil && triggerOutputHistory.TriggeredWithin(output.DeviceKey, *output.TriggerInterval) {
-					slog.Warn("Output device has been triggered already within the trigger interval", "output_device", output.DeviceLabel, "trigger_interval", *output.TriggerInterval)
-					continue
+				routingKey = "event.trigger." + suffix
+				slog.Warn("Device has no configured message topic; using derived topic", "device_description", deviceDesc, "topic", routingKey)
+			}
+			routingKey = strings.ToLower(routingKey)
+			err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
+				ContentType: "application/x-msgpack",
+				Body:        wire,
+				Expiration:  expiration,
+			})
+			if err != nil {
+				outputSpan.RecordError(err)
+				outputSpan.SetStatus(codes.Error, err.Error())
+				slog.Error("Output trigger failure", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "err", err)
+				if m := metrics.GetInstance(); m != nil {
+					m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
 				}
-				root := map[string]interface{}{
-					"timestamp":        unixTime,
-					"active_input":     e.Device,
-					"output_triggered": output,
-				}
-				propagationCarrier := make(map[string]string)
-				otel.GetTextMapPropagator().Inject(eventCtx, textMapCarrier(propagationCarrier))
-				for k, v := range propagationCarrier {
-					root[k] = v
-				}
-				wire, err := msgpack.Marshal(root)
-				if err != nil {
-					slog.Warn("marshal failed", "err", err)
-					continue
-				}
-				routingKey := output.TriggerTopic
-				if routingKey == "" {
-					suffix := namePattern.ReplaceAllString(strings.ReplaceAll(strings.ToLower(output.DeviceType), " ", "_"), "_")
-					if suffix == "" {
-						slog.Warn("Device maps to invalid command topic suffix", "input_device", deviceDesc, "output_type", output.DeviceType)
-						continue
+				sentry.CaptureException(err)
+			} else {
+				triggerOutputHistory.Triggered(output.DeviceKey)
+				slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
+				if m := metrics.GetInstance(); m != nil {
+					outTags := map[string]string{"output_type": output.DeviceType, "output_label": output.DeviceLabel}
+					for k, v := range metricTags {
+						outTags[k] = v
 					}
-					routingKey = "event.trigger." + suffix
-					slog.Warn("Device has no configured message topic; using derived topic", "device_description", deviceDesc, "topic", routingKey)
-				}
-				routingKey = toLower(routingKey)
-				err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
-					ContentType: "application/x-msgpack",
-					Body:        wire,
-					Expiration:  expiration,
-				})
-				if err != nil {
-					if m := metrics.Default; m != nil {
-						m.PostMetric("error", nil, map[string]string{"class": "Event", "exception": "IOException"})
-					}
-					sentry.CaptureException(err)
-				}
-				if err == nil {
-					triggerOutputHistory.Triggered(output.DeviceKey)
-					slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
-					if m := metrics.Default; m != nil {
-						outTags := map[string]string{"output_type": output.DeviceType, "output_label": output.DeviceLabel}
-						for k, v := range metricTags {
-							outTags[k] = v
-						}
-						m.PostMetric(routingKey, nil, outTags)
-						outTags["destination"] = routingKey
-						m.PostMetric("triggered", nil, outTags)
-					}
+					m.PostMetric(routingKey, nil, outTags)
+					outTags["destination"] = routingKey
+					m.PostMetric("triggered", nil, outTags)
 				}
 			}
+			outputSpan.End()
 		}
 	}
 
@@ -345,7 +399,10 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				slog.Warn("Device has been triggered beyond escalation threshold, requires escalation", "device_description", deviceDesc, "activation_escalation", *deviceConfig.ActivationEscalation)
 				dupeKey := AppNameGlobal + "-" + deviceKey
 				if PagerDutyGlobal != nil && IsFeatureEnabled != nil && IsFeatureEnabled("pager-duty-tickets") {
-					_, _ = PagerDutyGlobal.Trigger(context.Background(), dupeKey, deviceDesc+" escalation", DeviceNameGlobal, "critical")
+					if _, err := PagerDutyGlobal.Trigger(context.Background(), dupeKey, deviceDesc+" escalation", DeviceNameGlobal, "critical"); err != nil {
+						slog.Error("Cannot update PagerDuty", "err", err)
+						sentry.CaptureException(err)
+					}
 				}
 				recentEscalationsMu.Lock()
 				recentEscalations[deviceKey] = dupeKey
@@ -353,16 +410,6 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 			}
 		}
 	}
-	_ = triggeredDuration
-}
-
-func contains(s, sub string) bool {
-	for i := 0; i+len(sub) <= len(s); i++ {
-		if s[i:i+len(sub)] == sub {
-			return true
-		}
-	}
-	return false
 }
 
 func carriesEvent(d dev.Generic) bool {
@@ -370,17 +417,6 @@ func carriesEvent(d dev.Generic) bool {
 		return len(devv.Image) > 0
 	}
 	return d.CarriesEvent()
-}
-
-func toLower(s string) string {
-	// avoid strings import? add
-	b := []byte(s)
-	for i := range b {
-		if b[i] >= 'A' && b[i] <= 'Z' {
-			b[i] += 'a' - 'A'
-		}
-	}
-	return string(b)
 }
 
 func carriesPictureSource(source string) bool {

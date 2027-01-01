@@ -184,6 +184,26 @@ and `src/main/java/tailucas/app/` (Java) are the canonical examples.
   `AppendingTransformer` for `Log4j2Plugins.dat` — duplicate categories
   load first-wins.
 
+## 3b. Go-specific (`go/`, opentelemetry-go + Sentry Go + Prometheus)
+
+- `go/adapter/telemetry/telemetry.go` installs the global composite W3C
+  propagator (`TraceContext` + `Baggage`), builds the OTLP tracer provider from
+  the `OTEL_*` environment and adds only `service.instance.id=DEVICE_NAME`
+  explicitly. `OTEL_EXPORTER_OTLP_PROTOCOL=grpc` selects the gRPC exporter;
+  otherwise the HTTP/protobuf exporter is used.
+- The Go gRPC server uses `grpcadapter.TraceUnaryInterceptor()` to extract
+  `traceparent`/`baggage` from incoming metadata and start a server span.
+  Python sends that metadata from `app/grpc_client.py`.
+- `Event.Run` starts a consumer span, links snapshot returns via
+  `SnapshotRequests`, and starts a producer span per `event.trigger.output`
+  publish. Keep error paths attached to the active span and Sentry.
+- Prometheus metrics live in `go/adapter/metrics/metrics.go` and are exposed on
+  `metrics.port` (default 9400).
+- Go logs go to container stdout; Grafana Loki currently receives the Python
+  stack's OTLP logs directly, so inspect `docker logs` for Go records in addition
+  to Loki while checking the live stack.
+- `go test -race ./...` and `go vet ./...` are part of the verification gate.
+
 ## 4. Verification Pattern
 
 Test against a local stub collector, not a live stack. The current Java

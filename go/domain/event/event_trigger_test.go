@@ -1,6 +1,7 @@
 package event
 
 import (
+	"context"
 	"testing"
 
 	amqp "github.com/rabbitmq/amqp091-go"
@@ -41,7 +42,7 @@ func cameraOutput() *cfg.OutputConfig {
 func TestPublishRequestedTriggerWireFormat(t *testing.T) {
 	Configure("home_automation_control", "60000")
 	pub := &fakePublisher{}
-	if !PublishRequestedTrigger(pub, cameraOutput(), "Telegram /snapshot") {
+	if !PublishRequestedTrigger(context.Background(), pub, cameraOutput(), "Telegram /snapshot") {
 		t.Fatal("expected true")
 	}
 	if pub.exchange != "home_automation_control" || pub.key != "event.trigger.snapshot" {
@@ -75,7 +76,7 @@ func TestPublishRequestedTriggerWireFormat(t *testing.T) {
 
 func TestPublishRequestedTriggerUnconfigured(t *testing.T) {
 	Configure("", "60000")
-	if PublishRequestedTrigger(nil, cameraOutput(), "Telegram /snapshot") {
+	if PublishRequestedTrigger(context.Background(), nil, cameraOutput(), "Telegram /snapshot") {
 		t.Fatal("expected false")
 	}
 }

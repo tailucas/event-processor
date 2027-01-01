@@ -1,39 +1,61 @@
 package rabbitmq
 
 import (
+	"errors"
 	"fmt"
+	"sync"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 )
 
-type Connection struct {
-	conn    *amqp.Connection
-	channel *amqp.Channel
+var ErrNotConnected = errors.New("rabbitmq not connected")
+
+// Broker owns the current shared RabbitMQ connection. Event publishing and
+// the consumer manager may reconnect independently of the process lifetime.
+type Broker struct {
+	mu   sync.RWMutex
+	conn *amqp.Connection
 }
 
-func Dial(url string) (*Connection, error) {
-	conn, err := amqp.Dial(url)
-	if err != nil {
-		return nil, err
-	}
-	ch, err := conn.Channel()
-	if err != nil {
-		conn.Close()
-		return nil, err
-	}
-	return &Connection{conn: conn, channel: ch}, nil
+func NewBroker() *Broker { return &Broker{} }
+
+func (b *Broker) SetConnection(conn *amqp.Connection) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.conn = conn
 }
 
-func (c *Connection) Conn() *amqp.Connection { return c.conn }
-func (c *Connection) Channel() *amqp.Channel { return c.channel }
-func (c *Connection) Close() error {
-	if c.channel != nil {
-		c.channel.Close()
+func (b *Broker) ClearConnection(conn *amqp.Connection) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.conn == conn {
+		b.conn = nil
 	}
-	if c.conn != nil {
-		return c.conn.Close()
+}
+
+func (b *Broker) Connection() *amqp.Connection {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	return b.conn
+}
+
+func (b *Broker) Channel() (*amqp.Channel, error) {
+	conn := b.Connection()
+	if conn == nil || conn.IsClosed() {
+		return nil, ErrNotConnected
 	}
-	return nil
+	return conn.Channel()
+}
+
+func (b *Broker) Close() error {
+	b.mu.Lock()
+	conn := b.conn
+	b.conn = nil
+	b.mu.Unlock()
+	if conn == nil || conn.IsClosed() {
+		return nil
+	}
+	return conn.Close()
 }
 
 func URL(host string) string {

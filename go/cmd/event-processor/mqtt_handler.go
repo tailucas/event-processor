@@ -3,21 +3,33 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/getsentry/sentry-go"
-	cfg "github.com/tailucas/event-processor/domain/config"
 	"log/slog"
 	"strings"
+	"time"
 
-	amqp "github.com/rabbitmq/amqp091-go"
+	"github.com/getsentry/sentry-go"
+
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/metrics"
+	rabbitmq "github.com/tailucas/event-processor/adapter/rabbitmq"
+	cfg "github.com/tailucas/event-processor/domain/config"
 	dev "github.com/tailucas/event-processor/domain/device"
 	ev "github.com/tailucas/event-processor/domain/event"
 )
 
-func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfig, m *metrics.Metrics, rd *dev.RingDiscovery, devices *dev.DeviceState) func(string, []byte, bool) {
+func makeMqttCallback(broker *rabbitmq.Broker, dc *configadapter.DeviceConfig, m *metrics.Metrics, rd *dev.RingDiscovery, devices *dev.DeviceState) func(string, []byte, bool) {
 	dev.RingDeviceConfig = dc
 	dev.RingDeviceState = devices
+	channelFactory := func() (ev.TriggerPublisher, error) {
+		if broker == nil {
+			return nil, rabbitmq.ErrNotConnected
+		}
+		ch, err := broker.Channel()
+		if err != nil {
+			return nil, err
+		}
+		return ch, nil
+	}
 	return func(topic string, payload []byte, retained bool) {
 		defer func() {
 			if r := recover(); r != nil {
@@ -29,7 +41,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			}
 		}()
 		if len(payload) == 2 && string(payload) == "OK" {
-			e := &ev.Event{Conn: rabbitConn, Source: topic, DeviceUpdate: string(payload)}
+			e := &ev.Event{Source: topic, DeviceUpdate: string(payload), InitTime: time.Now().UnixMilli()}
 			e.Run(dc)
 			return
 		}
@@ -89,17 +101,14 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 			}
 			ring.ReportEvent()
 			e := &ev.Event{
-				Conn: rabbitConn,
-				ChannelFactory: func() (ev.TriggerPublisher, error) {
-					return rabbitConn.Channel()
-				},
-				Source:      topic,
-				Device:      &ring,
-				Traceparent: traceparent,
-				Baggage:     baggage,
+				ChannelFactory: channelFactory,
+				Source:         topic,
+				Device:         &ring,
+				Traceparent:    traceparent,
+				Baggage:        baggage,
+				InitTime:       time.Now().UnixMilli(),
 			}
 			e.Run(dc)
-			_ = m
 			return
 		}
 		if strings.HasPrefix(topic, "meter/") || strings.HasPrefix(topic, "sensor/") {
@@ -141,7 +150,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 						continue
 					}
 					sensor.UpdateFrom(&common)
-					evEvent := &ev.Event{Conn: rabbitConn, ChannelFactory: func() (ev.TriggerPublisher, error) { return rabbitConn.Channel() }, Source: topic, Device: sensor.Device.GetDeviceByType(), Traceparent: traceparent, Baggage: baggage}
+					evEvent := &ev.Event{ChannelFactory: channelFactory, Source: topic, Device: sensor.Device.GetDeviceByType(), Traceparent: traceparent, Baggage: baggage, InitTime: time.Now().UnixMilli()}
 					evEvent.Run(dc)
 				}
 				return
@@ -153,7 +162,7 @@ func makeMqttCallback(rabbitConn *amqp.Connection, dc *configadapter.DeviceConfi
 					return
 				}
 				meter.Location = location
-				evEvent := &ev.Event{Conn: rabbitConn, ChannelFactory: func() (ev.TriggerPublisher, error) { return rabbitConn.Channel() }, Source: topic, Device: meter.Device.GetDeviceByType(), Traceparent: traceparent, Baggage: baggage}
+				evEvent := &ev.Event{ChannelFactory: channelFactory, Source: topic, Device: meter.Device.GetDeviceByType(), Traceparent: traceparent, Baggage: baggage, InitTime: time.Now().UnixMilli()}
 				evEvent.Run(dc)
 				return
 			}

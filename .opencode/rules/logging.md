@@ -100,6 +100,22 @@ Rules:
 4. Reduce third-party noise with `ignore_logger(...)` (Sentry integration).
 5. Never log secrets or full credential values.
 
+## Go: `log/slog`
+
+- Use `log/slog` with structured key/value attributes:
+  `slog.Info("Input triggers output", "input_device", deviceDesc, "routing_key", routingKey)`.
+- Never interpolate values into the message; the message must be a static
+  literal so it can be grouped and filtered.
+- Map levels using the table below: routine per-event detail at `Debug`,
+  lifecycle/trigger events at `Info`, recoverable degradation at `Warn`, and
+  abandoned work at `Error` (with the error attribute and Sentry capture).
+- Prefer a JSON handler in production so Go records match the JSON records from
+  the Python and Java stacks, and include trace/span IDs when an active span
+  exists.
+- Include the `device_key`, `source`/`topic`, `routing_key` and error details as
+  attributes where available; never log tokens, DSNs, credentials or raw binary
+  camera payloads.
+
 ## Levels
 
 Choose the level by the *consequence* of the event, not by how interesting it

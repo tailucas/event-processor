@@ -2,6 +2,9 @@ package onepassword
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/1Password/connect-sdk-go/connect"
@@ -12,11 +15,10 @@ import (
 type Provider struct {
 	client connect.Client
 	vault  string
-	cache  map[string]string // item title -> id (not used, kept for parity)
 }
 
 func NewProvider(client connect.Client, vault string) *Provider {
-	return &Provider{client: client, vault: vault, cache: make(map[string]string)}
+	return &Provider{client: client, vault: vault}
 }
 
 func (p *Provider) Close() {}
@@ -27,7 +29,31 @@ func (p *Provider) ListVaults() ([]onepassword.Vault, error) {
 	return p.client.GetVaults()
 }
 
+// ReadSecretOrEnv returns the value of an environment variable, falling back
+// to /run/secrets/<lowercase-name> like the Java OnePassword provider.
+func ReadSecretOrEnv(envVar string) string {
+	if value, ok := os.LookupEnv(envVar); ok {
+		return value
+	}
+	return ReadSecretFile(filepath.Join("/run/secrets", strings.ToLower(envVar)))
+}
+
+// ReadSecretFile returns the trimmed contents of a secret file, or "" when the
+// file is absent or unreadable.
+func ReadSecretFile(path string) string {
+	info, err := os.Stat(path)
+	if err != nil || info.IsDir() || info.Mode().Perm()&0o400 == 0 {
+		return ""
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 // GetField returns a field value, optionally scoped to a section label.
+// Fields without a section are ignored (Java OnePasswordTest.sectionlessFieldNeverMatches).
 func (p *Provider) GetField(itemTitle, fieldName, sectionName string) (string, error) {
 	if itemTitle == "" || fieldName == "" {
 		return "", fmt.Errorf("credential title and field name are required")
@@ -43,25 +69,21 @@ func (p *Provider) GetField(itemTitle, fieldName, sectionName string) (string, e
 	var matches []matched
 	sections := map[string]struct{}{}
 	for _, f := range item.Fields {
-		if f.Label != fieldName {
+		if f.Label != fieldName || f.Section == nil {
 			continue
 		}
-		secLabel := ""
-		if f.Section != nil {
+		secLabel := f.Section.Label
+		if secLabel == "" {
 			secLabel = p.sectionLabel(item, f.Section.ID)
 		}
-		if sectionName != "" {
-			if secLabel != sectionName {
-				continue
-			}
+		if sectionName != "" && secLabel != sectionName {
+			continue
 		}
 		matches = append(matches, matched{field: f, section: secLabel})
-		if f.Section != nil {
-			sections[secLabel] = struct{}{}
-		}
+		sections[secLabel] = struct{}{}
 	}
 	if len(matches) == 0 {
-		return "", fmt.Errorf("credential field %s/%s not found", itemTitle, fieldName)
+		return "", fmt.Errorf("Credential field %s/%s not found.", itemTitle, fieldName)
 	}
 	if len(matches) > 1 {
 		if len(sections) > 0 {
@@ -69,9 +91,10 @@ func (p *Provider) GetField(itemTitle, fieldName, sectionName string) (string, e
 			for k := range sections {
 				keys = append(keys, k)
 			}
-			return "", fmt.Errorf("credential field %s/%s is ambiguous across sections: %s", itemTitle, fieldName, strings.Join(keys, ", "))
+			sort.Strings(keys)
+			return "", fmt.Errorf("Credential field %s/%s is ambiguous across sections: %s", itemTitle, fieldName, strings.Join(keys, ", "))
 		}
-		return "", fmt.Errorf("credential field %s/%s is ambiguous across %d fields", itemTitle, fieldName, len(matches))
+		return "", fmt.Errorf("Credential field %s/%s is ambiguous across %d fields.", itemTitle, fieldName, len(matches))
 	}
 	return matches[0].field.Value, nil
 }

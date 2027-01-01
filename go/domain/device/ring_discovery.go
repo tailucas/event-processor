@@ -1,6 +1,7 @@
 package device
 
 import (
+	"context"
 	"sync"
 	"time"
 )
@@ -14,8 +15,6 @@ type RingDiscovery struct {
 	informationSeenAt    time.Time
 	informationTopic     string
 	liveInformationSeen  bool
-	discoveryOnce        sync.Once
-	informationOnce      sync.Once
 }
 
 func NewRingDiscovery() *RingDiscovery {
@@ -54,10 +53,18 @@ func (r *RingDiscovery) MarkRingInformation(topic string, retained bool) {
 }
 
 func (r *RingDiscovery) AwaitInformation(timeout time.Duration) bool {
+	return r.AwaitInformationContext(context.Background(), timeout)
+}
+
+func (r *RingDiscovery) AwaitInformationContext(ctx context.Context, timeout time.Duration) bool {
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
 	select {
 	case <-r.informationSeen:
 		return true
-	case <-time.After(timeout):
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
 		return false
 	}
 }

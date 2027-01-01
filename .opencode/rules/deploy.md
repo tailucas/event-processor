@@ -30,8 +30,9 @@ The home-automation **event hub**. It is the most composite of the apps:
 * a **Python asyncio service** (`app/__main__.py`) that bridges MQTT, RabbitMQ and
   ZeroMQ, watches Ring devices, sends Telegram notifications, and serves a
   **FastAPI** config/API surface;
-* a **Spring Boot Java application** (`src/main/java`, `pom.xml`) running in the
-  same container as a separate supervisord program (`RUN_JAVA_APP=true`);
+* a **Spring Boot Java application** (`src/main/java`, `pom.xml`) or its
+  **Go replacement** (`go/`), selected by `USE_GO_APP` (`false` runs
+  `java -jar app.jar`; `true` runs `/opt/app/event-processor`);
 * a **cron** job (`config/cron/backup_db`) plus `backup_db.sh` that copies the
   SQLite database to S3.
 
@@ -82,7 +83,7 @@ Rules that follow from that:
 |---|---|
 | Host / dir | `acer`, `/home/tai/event-processor` |
 | Container | `event-processor-app-1`, image `tailucas/event-processor`, up with `restarts=0` |
-| Ports | 4041→4040 (ngrok), 8095→8080 (**FastAPI**), 8085→8085 (**Java**), 9400→9400 (metrics) |
+| Ports | 4041→4040 (ngrok), 8095→8080 (**FastAPI**), 8085→8085 (**Java or Go health/API**), 50051 (Go gRPC, internal), 9400→9400 (metrics) |
 | Image ref | `tailucas/event-processor:latest` (`lab_image_event_processor`) |
 | Catalog | `ansible/vars/container_catalog.yml` → `event-processor` |
 | Secrets live | Host `.env` (mode `0600`) carries `OP_CONNECT_HOST=http://host.docker.internal:8082`, `OP_CONNECT_TOKEN` and `OP_VAULT`; compose `secrets:` is not used |
@@ -94,9 +95,11 @@ Everything in the generic checklist applies; these are the deltas.
 
 1. **Branch is `master`, not `main`.** Both workflows trigger on `master`. A
    copy of the reference workflows would never fire.
-2. **Two apps, one container.** `RUN_JAVA_APP=true` makes the base entrypoint add
-   the `japp` supervisord program. A Python-only health check can pass while the
-   Java app is dead, and vice versa.
+2. **Two apps, one container.** `USE_GO_APP=false` runs `japp` (Java) and
+   `USE_GO_APP=true` runs `gobin` (Go). Both binaries are in the image. A
+   Python-only health check can pass while the event core is dead, and vice
+   versa. The Go core exposes HTTP health probes on 8085 and gRPC on 50051; the
+   Python side-car uses gRPC when Go is selected and Java HTTP otherwise.
 3. **`OP_CONNECT_HOST` default was wrong.** The compose file injected
    `OP_CONNECT_HOST=${OP_CONNECT_HOST:-http://host.docker.internal:8080}` — port
    **8080**, but the 1Password Connect *API* is on **8082** (8080 is this app's
@@ -161,7 +164,7 @@ docker logs <cid> 2>&1 | grep -c 'exited'       # must be 0
 `/api/running` returns `request.app.state.startup_complete`, which is only set
 after the Python app's thread nanny starts — so it is a genuine readiness flag,
 not a liveness ping. Note the port mapping: **container 8080 → host 8095**.
-Host 8085 is the Java app (Spring), which answers a 404 JSON body on `/`.
+When `USE_GO_APP=true`, host 8085 is served by the Go core (`/healthz`, `/livez`, `/readyz`, `/actuator/health`, `/api/running`, `/api/ping` -> HTTP 200). When `USE_GO_APP=false`, host 8085 is the Java/Spring app, which answers a 404 JSON body on `/`. Always check both the Python `/api/running` and the event core logs/health for the selected backend.
 
 Do **not** use `ss -ltn` as evidence: every published port is accepted by
 `docker-proxy` whether or not anything is behind it.

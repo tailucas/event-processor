@@ -3,14 +3,17 @@ package event
 import (
 	"context"
 	"fmt"
-	"github.com/vmihailenco/msgpack/v5"
+	"log/slog"
 	"regexp"
 	"strings"
 	"time"
 
+	"github.com/vmihailenco/msgpack/v5"
+
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
 	cfg "github.com/tailucas/event-processor/domain/config"
@@ -38,7 +41,7 @@ type TriggerPublisher interface {
 const SnapshotCommandSource = "telegram.snapshot"
 
 // PublishRequestedTrigger publishes a trigger for one output (camera) on behalf of a request.
-func PublishRequestedTrigger(pub TriggerPublisher, outputConfig *cfg.OutputConfig, requestedBy string) bool {
+func PublishRequestedTrigger(ctx context.Context, pub TriggerPublisher, outputConfig *cfg.OutputConfig, requestedBy string) bool {
 	if pub == nil || outputConfig == nil || exchangeName == "" {
 		return false
 	}
@@ -54,7 +57,6 @@ func PublishRequestedTrigger(pub TriggerPublisher, outputConfig *cfg.OutputConfi
 	}
 	routingKey = strings.ToLower(routingKey)
 
-	ctx := context.Background()
 	tracer := otel.Tracer("event-processor")
 	ctx, span := tracer.Start(ctx, "event.trigger.output", trace.WithSpanKind(trace.SpanKindProducer))
 	defer span.End()
@@ -81,7 +83,8 @@ func PublishRequestedTrigger(pub TriggerPublisher, outputConfig *cfg.OutputConfi
 		return false
 	}
 	if err := pub.ExchangeDeclare(exchangeName, "direct", false, false, false, false, nil); err != nil {
-		// ignore if exists
+		slog.Error("Cannot declare control exchange", "exchange", exchangeName, "err", err)
+		return false
 	}
 	err = pub.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
 		ContentType: "application/x-msgpack",
@@ -89,9 +92,10 @@ func PublishRequestedTrigger(pub TriggerPublisher, outputConfig *cfg.OutputConfi
 		Expiration:  expiration,
 	})
 	if err != nil {
+		slog.Error("Cannot publish requested trigger", "routing_key", routingKey, "err", err)
 		return false
 	}
-	_ = span
+	span.SetAttributes(attribute.Int("payload_bytes", len(wire)), attribute.String("routing_key", routingKey))
 	return true
 }
 

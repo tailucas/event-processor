@@ -73,3 +73,31 @@ func TestRingSnapshotSerializesEventDetail(t *testing.T) {
 		t.Fatalf("msgpack event_detail=%v", mm["event_detail"])
 	}
 }
+
+func TestRingUndiscoveredDeviceLabelIsNull(t *testing.T) {
+	r := &Ring{}
+	r.SetMqttTopic("ring/loc/alarm/dev-1/status", "online")
+	RingDeviceConfig = nil
+	b, err := json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m map[string]interface{}
+	if err := json.Unmarshal(b, &m); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := m["device_label"]; !ok || v != nil {
+		t.Fatalf("device_label=%v (present=%v)", v, ok)
+	}
+	mb, err := msgpack.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mm map[string]interface{}
+	if err := msgpack.Unmarshal(mb, &mm); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := mm["device_label"]; !ok || v != nil {
+		t.Fatalf("msgpack device_label=%v (present=%v)", v, ok)
+	}
+}

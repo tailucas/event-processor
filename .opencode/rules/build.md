@@ -9,10 +9,10 @@ globs:
   - "*_setup.sh"
 ---
 
-# event-processor Build System (Python + Java)
+# event-processor Build System (Python + Java + Go)
 
-event-processor builds its Python web/config app and its Spring Boot Java app
-from a single `Makefile`. The Makefile is a **build graph**, not a list of
+event-processor builds its Python web/config app, its Spring Boot Java app and its
+Go event processor from a single `Makefile`. The Makefile is a **build graph**, not a list of
 commands: artifacts are modeled as real file targets so repeated invocations skip
 work that is already up to date.
 
@@ -49,8 +49,9 @@ work that is already up to date.
 ## 2. Python (`pyproject.toml`, `uv`)
 
 - Dependencies are managed with **uv**; `pyproject.toml` + `uv.lock` are the
-  source of truth. The only runtime dependency is the `tailucas-pylib[...]`
-  extras — never vendor copies of shared-library code.
+  source of truth. Runtime dependencies include the `tailucas-pylib[...]`
+  extras and the gRPC client libraries (`grpcio`, `protobuf`) used by
+  `app/grpc_client.py` — never vendor copies of shared-library code.
 - **Dependency groups** separate runtime from dev (`[dependency-groups] dev`:
   `ruff`, `mypy`, `pytest`). The production image sets `UV_NO_DEFAULT_GROUPS=1`
   so `uv sync` installs main dependencies only.
@@ -79,7 +80,21 @@ work that is already up to date.
 - `maven.compiler.release` and the Dockerfile's SDKMAN Java version must stay
   in sync (currently `26`).
 
-## 4. Setup scripts
+## 4. Go (`go/`, Go modules)
+
+- The Go module lives in `go/` (`module github.com/tailucas/event-processor`,
+  `go 1.26.3` to match the base image) and provides the gRPC
+  `EventProcessor` service used by the Python side-car.
+- Build and test with `make go` (`cd go && go build ./... && go test ./...`).
+  CI runs `gofmt -l .`, `go vet ./...` and `go test -count=1 ./...`.
+- `Dockerfile` builds the Go binary in a `gobuilder` stage and copies it to
+  `/opt/app/event-processor` alongside the Java jar.
+- Keep generated protobuf code under `go/internal/grpc/gen/`; regenerate it
+  from `go/internal/grpc/proto/event_processor.proto`.
+- Prefer `context.Context`, `io`, `encoding/json`, `net/http` and explicit
+  error returns over Java-style exceptions/panics.
+
+## 5. Setup scripts
 
 The Dockerfile runs `java_setup.sh` for the Maven build and `python_setup.sh`
 (inherited from the `ghcr.io/tailucas/base-app` base image) for the Python

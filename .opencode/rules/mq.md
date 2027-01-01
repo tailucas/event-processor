@@ -13,13 +13,16 @@ Generic `tailucas_pylib` messaging usage lives in
 event hub's own wiring:
 
 - **ZeroMQ** is in-process on the Python side and inside the Java process
-  (`inproc://`); the Java outbound queue serialises every MQTT publish.
+  (`inproc://`); the Java outbound queue serialises every MQTT publish. The Go
+  implementation uses Paho's concurrency-safe Go client with per-message handlers.
 - **RabbitMQ** carries events between the Java core and the Python web app
   using the topic exchange; broker-at-the-edge applies as described in the
   global rule.
 - **MQTT** is the device-facing transport, and in this project it is real: the
-  Java event processor owns the paho `MqttClient` and the Ring bridge publishes
-  device state and images. The Python web app never speaks MQTT.
+  selected event core (Java `MqttClient` or Go Paho client) owns MQTT and the
+  Ring bridge publishes device state and images. The Python web app never speaks
+  MQTT; when `USE_GO_APP=true` it calls the Go core over gRPC, otherwise it calls
+  the Java HTTP surface.
 
 ## 1. ZeroMQ specifics (Python and Java)
 
@@ -117,11 +120,12 @@ and topic names come from `config/app.conf` and the deployment environment.
 
 ## 3. MQTT — lightweight pub/sub for constrained devices
 
-MQTT is the **device-facing** transport, and in this project it is real: the Java
-event processor runs a paho `MqttClient` and subscribes to everything (`#`),
+MQTT is the **device-facing** transport, and in this project it is real: the
+selected event core runs a Paho client and subscribes to everything (`#`),
 while the Ring bridge publishes device state and images onto the same broker. The
-Python web app never speaks MQTT — it reaches the broker only through the Java
-REST surface, so there is one client, one topic vocabulary, and one place where
+Python web app never speaks MQTT — it reaches the event core through gRPC
+(`app/grpc_client.py`) when `USE_GO_APP=true` or through the Java REST surface
+otherwise, so there is one client, one topic vocabulary, and one place where
 MQTT quirks live. (base-app itself does not use MQTT; do not add a second client
 to the Python side.)
 

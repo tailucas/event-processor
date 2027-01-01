@@ -2,10 +2,10 @@ package main
 
 import (
 	"encoding/json"
-	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
+	"time"
 )
 
 // newHTTPHealthMux builds the HTTP surface served on the legacy Java port.
@@ -37,19 +37,16 @@ func newHTTPHealthMux() *http.ServeMux {
 	return mux
 }
 
-func startHTTPHealthServer() {
+func startHTTPHealthServer() *http.Server {
 	port := 8085
 	if v := os.Getenv("HTTP_PORT"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil {
 			port = n
 		}
 	}
-	mux := newHTTPHealthMux()
-	go func() {
-		addr := ":" + strconv.Itoa(port)
-		slog.Info("HTTP health server listening", "addr", addr)
-		if err := http.ListenAndServe(addr, mux); err != nil {
-			slog.Error("HTTP health server failed", "err", err)
-		}
-	}()
+	return &http.Server{
+		Addr:              ":" + strconv.Itoa(port),
+		Handler:           newHTTPHealthMux(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
 }

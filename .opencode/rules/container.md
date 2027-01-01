@@ -17,17 +17,20 @@ container lifecycle and the **override seam**.
 
 ## 1. Multi-stage build
 
-The `Dockerfile` has two stages:
+The `Dockerfile` has three stages:
 
 - **`builder`** — installs SDKMAN + Java + Maven, compiles the Spring Boot Java
   app, and produces `target/app-0.1.0.jar`.
+- **`gobuilder`** — compiles `go/cmd/event-processor` from the Go module in
+  `go/`.
 - **runtime** — starts from `ghcr.io/tailucas/base-app:${BASE_TAG}`, installs the
   locale/system packages this app needs, runs `app_setup.sh` and
-  `python_setup.sh`, and copies the jar from the builder stage to `/opt/app/app.jar`.
+  `python_setup.sh`, and copies the jar to `/opt/app/app.jar` and the Go binary
+  to `/opt/app/event-processor`.
 
 Keep the runtime image free of build toolchains: anything that only produces an
-artifact belongs in `builder`. The runtime stage copies the compiled JAR with
-`COPY --from=builder`, never recompiles.
+artifact belongs in a builder stage. The runtime stage copies compiled artifacts
+with `COPY --from=...`, never recompiles.
 
 ## 2. Entrypoint layering (the override seam)
 
@@ -65,11 +68,14 @@ changes can be merged without conflict.
 | Flag | Program | Command |
 |---|---|---|
 | `NO_PYTHON_APP` (unset) | `app` | `uv run --frozen --no-sync app` |
-| `RUN_JAVA_APP=true` | `japp` | `java -jar app.jar` |
+| `USE_GO_APP=false` (default) | `japp` | `java -jar app.jar` |
+| `USE_GO_APP=true` | `gobin` | `/opt/app/event-processor` |
 | `NO_CRON` (unset) | `cron` | `/usr/sbin/cron -f -L 4` |
 
-The base image also carries demo Rust/Go runtimes, but event-processor does not
-ship Rust or Go sources and does not enable them.
+`app_entrypoint.sh` normalizes `USE_GO_APP`, removes any base-generated
+`japp`/`gapp` program section, and appends exactly one of `japp` or `gobin`.
+The base image also carries demo Rust/Go runtimes (`RUN_RUST_APP`, `RUN_GO_APP`),
+which event-processor does not use.
 
 Each program block sets `priority`, `directory=/opt/app/`, `user=app`,
 `autorestart=unexpected`, `stopwaitsecs=30`, and routes stdout/stderr to

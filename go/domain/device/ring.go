@@ -358,7 +358,7 @@ func (r *Ring) ReportEvent() {
 	} else {
 		slog.Debug("Ring event", args...)
 	}
-	if m := metrics.Default; m != nil {
+	if m := metrics.GetInstance(); m != nil {
 		m.PostMetric("ring_event", nil, eventTags)
 	}
 	r.postHealthMetrics()
@@ -437,7 +437,7 @@ func (r *Ring) postHealthMetrics() {
 	}
 	if r.BatteryLevel != nil {
 		v := float64(*r.BatteryLevel)
-		if m := metrics.Default; m != nil {
+		if m := metrics.GetInstance(); m != nil {
 			m.PostMetric(RingBatteryLevelMetric, &v, healthTags)
 		}
 	}
@@ -445,7 +445,7 @@ func (r *Ring) postHealthMetrics() {
 	r.postBatteryLife("2", r.BatteryLife2, healthTags)
 	if r.WirelessSignal != nil {
 		v := float64(*r.WirelessSignal)
-		if m := metrics.Default; m != nil {
+		if m := metrics.GetInstance(); m != nil {
 			m.PostMetric(RingWirelessSignalMetric, &v, healthTags)
 		}
 	}
@@ -461,7 +461,7 @@ func (r *Ring) postBatteryLife(slot string, value *int, healthTags map[string]st
 	}
 	tags["slot"] = slot
 	v := float64(*value)
-	if m := metrics.Default; m != nil {
+	if m := metrics.GetInstance(); m != nil {
 		m.PostMetric(RingBatteryLifeMetric, &v, tags)
 	}
 }
@@ -555,7 +555,7 @@ func (r *Ring) MarshalMsgpack() ([]byte, error) {
 		wire[name] = v.Field(i).Interface()
 	}
 	wire["device_key"] = r.GetDeviceKey()
-	wire["device_label"] = r.GetDeviceLabel()
+	wire["device_label"] = nullableString(r.GetDeviceLabel())
 	wire["device_type"] = r.GetDeviceType()
 	wire["event_detail"] = r.GetEventDetail()
 	wire["is_input"] = true
@@ -585,7 +585,7 @@ func (r *Ring) MarshalJSON() ([]byte, error) {
 		wire[name] = v.Field(i).Interface()
 	}
 	wire["device_key"] = r.GetDeviceKey()
-	wire["device_label"] = r.GetDeviceLabel()
+	wire["device_label"] = nullableString(r.GetDeviceLabel())
 	wire["device_type"] = r.GetDeviceType()
 	wire["event_detail"] = r.GetEventDetail()
 	wire["is_input"] = true
@@ -699,4 +699,11 @@ func decodeFloatField(raw map[string]json.RawMessage, key string, target *float6
 			*target = parsed
 		}
 	}
+}
+
+func nullableString(v string) interface{} {
+	if v == "" {
+		return nil
+	}
+	return v
 }

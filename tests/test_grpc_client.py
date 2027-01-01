@@ -60,3 +60,13 @@ def test_snapshot_entry_omits_unset_optional_reason_and_retry():
         "reason": "recently_requested",
         "retry_after_seconds": 7,
     }
+
+
+def test_metadata_from_headers_lowercases_keys():
+    from app.grpc_client import metadata_from_headers
+
+    assert metadata_from_headers(None) == ()
+    assert metadata_from_headers({"Traceparent": "tp", "baggage": "b"}) == (
+        ("traceparent", "tp"),
+        ("baggage", "b"),
+    )

@@ -3,17 +3,22 @@ package grpcadapter
 import (
 	"context"
 	"net"
+	"sync"
 	"testing"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
-
-	"google.golang.org/grpc"
-	"google.golang.org/grpc/codes"
-	"google.golang.org/grpc/status"
-	"google.golang.org/grpc/test/bufconn"
-
 	dev "github.com/tailucas/event-processor/domain/device"
 	gen "github.com/tailucas/event-processor/internal/grpc/gen"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/trace"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/metadata"
+	"google.golang.org/grpc/status"
+	"google.golang.org/grpc/test/bufconn"
 )
 
 func TestPingAndGetDevices(t *testing.T) {
@@ -123,4 +128,97 @@ func TestRequestSnapshotRingDevices(t *testing.T) {
 	if err != nil || len(resp.Skipped) != 2 {
 		t.Fatalf("resp=%v err=%v", resp, err)
 	}
+}
+
+type fakeMQTTPublisher struct {
+	mu     sync.Mutex
+	topics []string
+}
+
+func (f *fakeMQTTPublisher) Publish(topic string, payload []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.topics = append(f.topics, topic)
+	return nil
+}
+
+func TestRequestSnapshotPublishesAndRateLimits(t *testing.T) {
+	ds := dev.NewDeviceState()
+	ds.MergeSnapshot(dev.DeviceSnapshot{DeviceKey: "cam-1", Component: "camera", LocationID: "loc-1", Label: "Front Gate", Availability: "online"})
+	pub := &fakeMQTTPublisher{}
+	client, done := newTestClientWithPublisher(t, ds, pub)
+	defer done()
+	resp, err := client.RequestSnapshot(context.Background(), &gen.RequestSnapshotRequest{DeviceKey: "cam-1"})
+	if err != nil || len(resp.Requested) != 1 || resp.Requested[0].Label != "Front Gate" {
+		t.Fatalf("resp=%v err=%v", resp, err)
+	}
+	resp2, err := client.RequestSnapshot(context.Background(), &gen.RequestSnapshotRequest{DeviceKey: "cam-1"})
+	if err != nil || len(resp2.Skipped) != 1 || resp2.Skipped[0].Reason != "recently_requested" {
+		t.Fatalf("resp2=%v err=%v", resp2, err)
+	}
+	if len(pub.topics) != 1 || pub.topics[0] != "ring/loc-1/camera/cam-1/take_snapshot/command" {
+		t.Fatalf("topics=%v", pub.topics)
+	}
+}
+
+func TestRequestSnapshotConcurrentRespectsWindow(t *testing.T) {
+	ds := dev.NewDeviceState()
+	ds.MergeSnapshot(dev.DeviceSnapshot{DeviceKey: "cam-1", Component: "camera", LocationID: "loc-1", Label: "Front Gate", Availability: "online"})
+	pub := &fakeMQTTPublisher{}
+	client, done := newTestClientWithPublisher(t, ds, pub)
+	defer done()
+	var wg sync.WaitGroup
+	requested := 0
+	var mu sync.Mutex
+	for i := 0; i < 5; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			resp, err := client.RequestSnapshot(context.Background(), &gen.RequestSnapshotRequest{DeviceKey: "cam-1"})
+			if err == nil && len(resp.Requested) == 1 {
+				mu.Lock()
+				requested++
+				mu.Unlock()
+			}
+		}()
+	}
+	wg.Wait()
+	if requested != 1 {
+		t.Fatalf("expected exactly 1 requested, got %d", requested)
+	}
+}
+
+func TestTraceUnaryInterceptorExtractsRemoteParent(t *testing.T) {
+	otel.SetTracerProvider(sdktrace.NewTracerProvider())
+	otel.SetTextMapPropagator(propagation.TraceContext{})
+	interceptor := TraceUnaryInterceptor()
+	traceID := "4bf92f3577b34da6a3ce929d0e0e4736"
+	spanID := "00f067aa0ba902b7"
+	ctx := metadata.NewIncomingContext(context.Background(), metadata.Pairs("traceparent", "00-"+traceID+"-"+spanID+"-01"))
+	_, err := interceptor(ctx, &gen.PingRequest{}, &grpc.UnaryServerInfo{FullMethod: "/eventprocessor.EventProcessor/Ping"}, func(ctx context.Context, req interface{}) (interface{}, error) {
+		sc := trace.SpanContextFromContext(ctx)
+		if !sc.IsValid() || sc.TraceID().String() != traceID {
+			t.Fatalf("span context=%v", sc)
+		}
+		return &gen.PingResponse{Status: "OK"}, nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func newTestClientWithPublisher(t *testing.T, ds *dev.DeviceState, pub MQTTPublisher) (gen.EventProcessorClient, func()) {
+	t.Helper()
+	srv := NewServer(ds, nil, nil, pub)
+	lis := bufconn.Listen(1024 * 1024)
+	gs := grpc.NewServer(grpc.UnaryInterceptor(TraceUnaryInterceptor()))
+	srv.Register(gs)
+	go gs.Serve(lis)
+	conn, err := grpc.DialContext(context.Background(), "bufnet", grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) {
+		return lis.Dial()
+	}), grpc.WithInsecure())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gen.NewEventProcessorClient(conn), func() { conn.Close(); gs.Stop() }
 }
