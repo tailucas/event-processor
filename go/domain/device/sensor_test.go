@@ -50,7 +50,7 @@ func TestSensor(t *testing.T) {
 		t.Fatalf("msg=%s", sensor4.MessageType)
 	}
 
-	sensor5 := &Sensor{InputLabel: "temperature", SampleValue: float64Ptr(25.5), NormalValue: intPtr(20)}
+	sensor5 := &Sensor{Device: Device{SampleValue: float64Ptr(25.5)}, InputLabel: "temperature", NormalValue: intPtr(20)}
 	tr2 := true
 	sensor5.Active = &tr2
 	if !sensor5.WouldTriggerOutput(nil) {

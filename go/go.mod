@@ -1,6 +1,6 @@
 module github.com/tailucas/event-processor
 
-go 1.27.5
+go 1.26.3
 
 require (
 	github.com/1Password/connect-sdk-go v1.5.3
