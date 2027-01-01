@@ -1,6 +1,7 @@
 """gRPC client helpers for talking to the Go event processor."""
 
 import os
+from typing import Any
 
 import grpc
 
@@ -14,7 +15,7 @@ def channel():
     return grpc.insecure_channel(f"{host}:{port}")
 
 
-def fetch_ring_devices_grpc():
+def fetch_ring_devices_grpc() -> list[dict[str, Any]]:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
         resp = stub.GetDevices(pb2.GetDevicesRequest(), timeout=5)
@@ -33,7 +34,7 @@ def fetch_ring_devices_grpc():
         ]
 
 
-def request_snapshot_grpc(device_key=None, camera_keys=None):
+def request_snapshot_grpc(device_key=None, camera_keys=None) -> dict[str, Any]:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
         req = pb2.RequestSnapshotRequest(device_key=device_key or "", camera_keys=camera_keys or [])
@@ -44,7 +45,7 @@ def request_snapshot_grpc(device_key=None, camera_keys=None):
         }
 
 
-def invalidate_config_grpc(device_key):
+def invalidate_config_grpc(device_key) -> None:
     with channel() as ch:
         stub = pb2_grpc.EventProcessorStub(ch)
-        return stub.InvalidateConfig(pb2.InvalidateConfigRequest(device_key=device_key), timeout=5)
+        stub.InvalidateConfig(pb2.InvalidateConfigRequest(device_key=device_key), timeout=5)
