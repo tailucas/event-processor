@@ -58,8 +58,12 @@ func ClearEventState() {
 }
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
+	nowMs := time.Now().UnixMilli()
+	if e.InitTime == 0 {
+		e.InitTime = nowMs
+	}
 	if m := metrics.Default; m != nil {
-		v := float64(time.Now().UnixMilli() - e.InitTime)
+		v := float64(nowMs - e.InitTime)
 		m.PostMetric("event_queue_time", &v, nil)
 	}
 	defer func() {
@@ -70,8 +74,6 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 			sentry.CaptureException(fmt.Errorf("panic: %v", r))
 		}
 	}()
-	nowMs := time.Now().UnixMilli()
-	_ = nowMs
 	if e.Device == nil {
 		slog.Debug("Source posts no device details", "source", e.Source, "device_update", e.DeviceUpdate)
 		return
@@ -97,8 +99,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if m := metrics.Default; m != nil {
 		m.PostMetric("event", nil, metricTags)
 	}
+	isHeartbeat := e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat.")
 	// heartbeat handling
-	if e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat.") {
+	if isHeartbeat {
 		slog.Debug("Heartbeat", "source", e.Source, "device_description", deviceDesc)
 		if dc != nil {
 			_ = dc.PostDeviceInfo(e.Device)
@@ -124,20 +127,18 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		}
 	}
 
-	// Phase 3 span for non-heartbeat events.
+	// Phase 3 span: non-heartbeat events and heartbeats that also carry an event.
+	eventCtx := context.Background()
 	var runSpan trace.Span
-	if !(e.Device != nil && (e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat."))) {
-		ctx := context.Background()
+	if !isHeartbeat || carriesEvent(e.Device) {
 		if e.Traceparent != "" {
 			carrier := map[string]string{"traceparent": e.Traceparent}
 			if e.Baggage != "" {
 				carrier["baggage"] = e.Baggage
 			}
-			ctx = otel.GetTextMapPropagator().Extract(ctx, textMapCarrier(carrier))
+			eventCtx = otel.GetTextMapPropagator().Extract(eventCtx, textMapCarrier(carrier))
 		}
-		var spanCtx context.Context
-		spanCtx, runSpan = otel.Tracer("event-processor").Start(ctx, "event.run", trace.WithSpanKind(trace.SpanKindConsumer))
-		_ = spanCtx
+		eventCtx, runSpan = otel.Tracer("event-processor").Start(eventCtx, "event.run", trace.WithSpanKind(trace.SpanKindConsumer))
 		if runSpan != nil {
 			runSpan.SetAttributes(attribute.String("source", e.Source))
 			if e.Device != nil {
@@ -206,14 +207,24 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	secondsSinceLast := triggerLatchHistory.SecondsSinceLastTriggered(deviceKey)
 	if secondsSinceLast != nil && deviceConfig.TriggerLatchDuration != nil {
 		if triggerLatchHistory.TriggeredWithin(deviceKey, *deviceConfig.TriggerLatchDuration) {
-			slog.Info("Device has been triggered already within the latch duration", "device_description", deviceDesc, "trigger_latch_duration", *deviceConfig.TriggerLatchDuration)
+			msg := "Device has been triggered already within the latch duration"
+			if deviceConfig.IsDeviceEnabled() {
+				slog.Info(msg, "device_description", deviceDesc, "trigger_latch_duration", *deviceConfig.TriggerLatchDuration)
+			} else {
+				slog.Debug(msg, "device_description", deviceDesc, "trigger_latch_duration", *deviceConfig.TriggerLatchDuration)
+			}
 			return
 		}
 	}
 	// rate limit 2 - multi trigger
 	if deviceConfig.MultiTriggerRate != nil && deviceConfig.MultiTriggerInterval != nil {
 		if !triggerMultiHistory.IsMultiTriggered(deviceKey, *deviceConfig.MultiTriggerRate, *deviceConfig.MultiTriggerInterval) {
-			slog.Info("Device has not yet triggered the required times within the interval", "device_description", deviceDesc, "multi_trigger_rate", *deviceConfig.MultiTriggerRate, "multi_trigger_interval", *deviceConfig.MultiTriggerInterval)
+			msg := "Device has not yet triggered the required times within the interval"
+			if deviceConfig.IsDeviceEnabled() {
+				slog.Info(msg, "device_description", deviceDesc, "multi_trigger_rate", *deviceConfig.MultiTriggerRate, "multi_trigger_interval", *deviceConfig.MultiTriggerInterval)
+			} else {
+				slog.Debug(msg, "device_description", deviceDesc, "multi_trigger_rate", *deviceConfig.MultiTriggerRate, "multi_trigger_interval", *deviceConfig.MultiTriggerInterval)
+			}
 			return
 		}
 	}
@@ -272,6 +283,11 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 					"active_input":     e.Device,
 					"output_triggered": output,
 				}
+				propagationCarrier := make(map[string]string)
+				otel.GetTextMapPropagator().Inject(eventCtx, textMapCarrier(propagationCarrier))
+				for k, v := range propagationCarrier {
+					root[k] = v
+				}
 				wire, err := msgpack.Marshal(root)
 				if err != nil {
 					slog.Warn("marshal failed", "err", err)
@@ -279,13 +295,19 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				}
 				routingKey := output.TriggerTopic
 				if routingKey == "" {
-					routingKey = "event.trigger." + toLower(namePattern.ReplaceAllString(strings.ReplaceAll(strings.ToLower(output.DeviceType), " ", "_"), "_"))
+					suffix := namePattern.ReplaceAllString(strings.ReplaceAll(strings.ToLower(output.DeviceType), " ", "_"), "_")
+					if suffix == "" {
+						slog.Warn("Device maps to invalid command topic suffix", "input_device", deviceDesc, "output_type", output.DeviceType)
+						continue
+					}
+					routingKey = "event.trigger." + suffix
+					slog.Warn("Device has no configured message topic; using derived topic", "device_description", deviceDesc, "topic", routingKey)
 				}
 				routingKey = toLower(routingKey)
 				err = ch.Publish(exchangeName, routingKey, false, false, amqp.Publishing{
 					ContentType: "application/x-msgpack",
 					Body:        wire,
-					Expiration:  "60000",
+					Expiration:  expiration,
 				})
 				if err != nil {
 					if m := metrics.Default; m != nil {
