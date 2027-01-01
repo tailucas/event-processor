@@ -2,12 +2,15 @@ package grpcadapter
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"time"
 
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	"google.golang.org/grpc"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
 	"github.com/tailucas/event-processor/adapter/mqtt"
@@ -79,9 +82,10 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 				break
 			}
 		}
-		if found != nil {
-			s.requestRingSnapshot(*found, resp, ctx)
+		if found == nil {
+			return nil, status.Errorf(codes.NotFound, "No such device %s", req.DeviceKey)
 		}
+		s.requestRingSnapshot(*found, resp, ctx)
 	}
 	for _, ck := range req.CameraKeys {
 		if ck == "" {
@@ -96,26 +100,31 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: ck, Reason: "unknown_camera"})
 			continue
 		}
-		if outCfg.DeviceType != "camera" {
-			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "not_a_camera"})
+		label := outCfg.GetDeviceLabel()
+		if !strings.EqualFold(outCfg.DeviceType, "camera") {
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "not_a_camera"})
 			continue
 		}
-		if !boolVal(outCfg.DeviceEnabled) {
-			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "disabled"})
+		if !outCfg.IsDeviceEnabled() {
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "disabled"})
+			continue
+		}
+		if s.RabbitConn == nil {
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "publish_failed"})
 			continue
 		}
 		ch, err := s.RabbitConn.Channel()
 		if err != nil {
-			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "publish_failed"})
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "publish_failed"})
 			continue
 		}
-		defer ch.Close()
 		ok := event.PublishRequestedTrigger(ch, outCfg, "grpc")
+		ch.Close()
 		if !ok {
-			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel, Reason: "publish_failed"})
+			resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label, Reason: "publish_failed"})
 			continue
 		}
-		resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: outCfg.DeviceLabel})
+		resp.Requested = append(resp.Requested, &gen.SnapshotEntry{DeviceKey: outCfg.DeviceKey, Label: label})
 		dev.RememberSnapshot(outCfg.DeviceKey, ctx)
 	}
 	return resp, nil
@@ -124,11 +133,11 @@ func (s *Server) RequestSnapshot(ctx context.Context, req *gen.RequestSnapshotRe
 const onDemandMinInterval = 10 * time.Second
 
 func (s *Server) requestRingSnapshot(device dev.DeviceSnapshot, resp *gen.RequestSnapshotResponse, ctx context.Context) {
-	if device.Component != "camera" {
+	if !strings.EqualFold(device.Component, "camera") {
 		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "not_a_camera"})
 		return
 	}
-	if device.Availability == "offline" {
+	if strings.EqualFold(device.Availability, "offline") {
 		resp.Skipped = append(resp.Skipped, &gen.SnapshotEntry{DeviceKey: device.DeviceKey, Label: device.Label, Reason: "offline"})
 		return
 	}
