@@ -194,6 +194,9 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 					Body:        wire,
 					Expiration:  "60000",
 				})
+				if err != nil {
+					sentry.CaptureException(err)
+				}
 				if err == nil {
 					triggerOutputHistory.Triggered(output.DeviceKey)
 					slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
