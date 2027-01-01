@@ -15,6 +15,7 @@ import (
 	amqp "github.com/rabbitmq/amqp091-go"
 
 	configadapter "github.com/tailucas/event-processor/adapter/config"
+	"github.com/tailucas/event-processor/adapter/metrics"
 	dev "github.com/tailucas/event-processor/domain/device"
 )
 
@@ -27,6 +28,10 @@ var (
 )
 
 func (e *Event) Run(dc *configadapter.DeviceConfig) {
+	if m := metrics.Default; m != nil {
+		v := float64(time.Now().UnixMilli() - e.InitTime)
+		m.PostMetric("event_queue_time", &v, nil)
+	}
 	defer func() {
 		if r := recover(); r != nil {
 			sentry.CaptureException(fmt.Errorf("panic: %v", r))
@@ -49,8 +54,16 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 	if deviceDesc == "" {
 		deviceDesc = deviceKey
 	}
+	metricTags := map[string]string{}
+	if deviceType != "" {
+		metricTags["input_type"] = deviceType
+	}
+	metricTags["input_label"] = deviceDesc
 	slog.Debug("Device identity", "device_type", deviceType, "device_key", deviceKey, "device_label", deviceLabel)
 
+	if m := metrics.Default; m != nil {
+		m.PostMetric("event", nil, metricTags)
+	}
 	// heartbeat handling
 	if e.Device.IsHeartbeat() || contains(e.Source, ".heartbeat.") {
 		slog.Debug("Heartbeat", "source", e.Source, "device_description", deviceDesc)
@@ -125,6 +138,12 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 		return
 	}
 	triggeredDuration := triggerLatchHistory.GetTriggeredDuration(deviceKey)
+	if triggeredDuration != nil {
+		if m := metrics.Default; m != nil {
+			v := float64(*triggeredDuration)
+			m.PostMetric("triggered_duration", &v, metricTags)
+		}
+	}
 	if triggeredDuration == nil {
 		v := int64(0)
 		triggeredDuration = &v
@@ -176,6 +195,15 @@ func (e *Event) Run(dc *configadapter.DeviceConfig) {
 				if err == nil {
 					triggerOutputHistory.Triggered(output.DeviceKey)
 					slog.Info("Input triggers output", "input_device", deviceDesc, "output_device", output.DeviceLabel, "routing_key", routingKey, "payload_bytes", len(wire))
+					if m := metrics.Default; m != nil {
+						outTags := map[string]string{"output_type": output.DeviceType, "output_label": output.DeviceLabel}
+						for k, v := range metricTags {
+							outTags[k] = v
+						}
+						m.PostMetric(routingKey, nil, outTags)
+						outTags["destination"] = routingKey
+						m.PostMetric("triggered", nil, outTags)
+					}
 				}
 			}
 		}
